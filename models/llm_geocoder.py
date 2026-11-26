@@ -26,7 +26,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from bench.geo import digipin_decode, digipin_encode, geohash_decode, geohash_encode
 from .common import batches, device, warmup_linear
 
-SYSTEM = {"digipin": "You are a geocoder for Hyderabad, India. Reply with the DIGIPIN code of the address and nothing else.",
+SYSTEM = {"digipin": "You are a geocoder for Hyderabad, India. Reply with the DIGIPIN code of the address and nothing else, or NONE if the text is not an address.",
           "geohash": "You are a geocoder for Hyderabad, India. Reply with the 8-character geohash of the address and nothing else.",
           "coords": "You are a geocoder for Hyderabad, India. Reply with the latitude and longitude of the address as two decimal numbers and nothing else."}
 
@@ -60,6 +60,18 @@ def decode_target(text, fmt="digipin"):
     return None
 
 
+def add_gibberish(train, frac=0.02, seed=7):
+    """Append made-up non-addresses ("na", "asdf jkl", "call me") whose target is NONE, so the model learns to abstain.
+    The generator only puts such rows in the test sets."""
+    from bench import noise as nz
+    rng = np.random.default_rng(seed)
+    n = int(len(train) * frac)
+    g = pd.DataFrame({"id": [f"gib_{i:06d}" for i in range(n)], "text": [nz.gibberish(rng) for _ in range(n)],
+                      "lat": np.nan, "lon": np.nan, "building_id": -1, "abstain": True, "split": "train"})
+    out = pd.concat([train.assign(abstain=train.get("abstain", False)), g], ignore_index=True)
+    return out.sample(frac=1.0, random_state=seed).reset_index(drop=True)
+
+
 def make_context(gazetteer_geocoder, df, fmt="digipin", k=4):
     """For each address: up to k gazetteer places named in it, written as 'Name = code'. Uses bench.baselines."""
     hits = gazetteer_geocoder.lookup(df, k=k)
@@ -68,8 +80,9 @@ def make_context(gazetteer_geocoder, df, fmt="digipin", k=4):
 
 def build_prompt(tok, address, fmt="digipin", context=None):
     user = f"Address: {address}"
-    if context:
-        user += f"\nKnown places: {context}"
+    if context:                     # v2 hints come with their own labels; v1 context is a bare list of places
+        labelled = context.startswith(("Known places:", "Pincode", "Similar past addresses:"))
+        user += "\n" + context if labelled else f"\nKnown places: {context}"
     msgs = [{"role": "system", "content": SYSTEM[fmt]}, {"role": "user", "content": user}]
     return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
 
@@ -130,7 +143,8 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
     """Supervised fine-tuning. context: optional list of retrieval strings, one per training row."""
     dev = device()
     prompts = [build_prompt(tok, t, fmt, c) for t, c in zip(train["text"], context or [None] * len(train))]
-    answers = [encode_target(a, b, fmt) for a, b in zip(train["lat"], train["lon"])]
+    gib = train["abstain"].to_numpy() if "abstain" in train else np.zeros(len(train), bool)
+    answers = ["NONE" if g else encode_target(a, b, fmt) for a, b, g in zip(train["lat"], train["lon"], gib)]
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0)
     steps = epochs * int(np.ceil(len(prompts) / batch_size))
@@ -164,6 +178,7 @@ def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=
     dev = device()
     model.eval()
     tok.padding_side = "left"                                   # generation needs the prompt flush against the answer
+    tok.truncation_side = "left"                                # an over-long prompt loses its start, never the answer cue
     prompts = [build_prompt(tok, t, fmt, c) for t, c in zip(df["text"].fillna(""), context or [None] * len(df))]
     raw, ms = [], []
     for idx in batches(len(prompts), batch_size):
