@@ -139,8 +139,27 @@ def _encode_batch(tok, prompts, answers, max_len):
     return x, (x != pad) | (y != -100), y
 
 
-def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_size=16, lr=2e-4, max_len=160, log_every=100, seed=7):
-    """Supervised fine-tuning. context: optional list of retrieval strings, one per training row."""
+def _answer_loss(model, x, mask, y):
+    """Summed cross-entropy over the answer tokens, and how many there are.
+
+    model(..., labels=y) would build logits for EVERY position: batch x 448 tokens x 151,936 vocab, which is
+    ~2 GB in fp16 plus ~4 GB more once the loss upcasts it to fp32. Only the ~10 answer tokens per row carry
+    a loss, so the hidden states are taken from the backbone and the output layer is applied to those alone."""
+    base = model.get_base_model() if hasattr(model, "get_base_model") else model   # LoRA layers are injected in place
+    h = base.model(input_ids=x, attention_mask=mask, use_cache=False).last_hidden_state
+    tgt = y[:, 1:]                                    # position t predicts token t+1
+    keep = tgt != -100
+    logits = base.lm_head(h[:, :-1][keep]).float()    # (answer tokens, vocab)
+    return torch.nn.functional.cross_entropy(logits, tgt[keep], reduction="sum"), int(keep.sum())
+
+
+def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_size=16, lr=2e-4, max_len=160, log_every=100, seed=7,
+              micro_batch=8):
+    """Supervised fine-tuning. context: optional list of retrieval strings, one per training row.
+
+    Each batch of batch_size rows is run through the model in chunks of micro_batch rows and the gradients are
+    added up, so results match one big batch but memory is that of the chunk. If a chunk still runs out of GPU
+    memory, the chunk size is halved and the batch retried, instead of the whole run crashing."""
     dev = device()
     prompts = [build_prompt(tok, t, fmt, c) for t, c in zip(train["text"], context or [None] * len(train))]
     gib = train["abstain"].to_numpy() if "abstain" in train else np.zeros(len(train), bool)
@@ -150,22 +169,43 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
     steps = epochs * int(np.ceil(len(prompts) / batch_size))
     sched = warmup_linear(opt, steps, warmup=0.03)
     scaler = torch.amp.GradScaler(enabled=dev.type == "cuda")
+    micro = max(1, min(micro_batch, batch_size))
     step, run, t0 = 0, 0.0, time.time()
     model.train()
     for ep in range(epochs):
         for idx in batches(len(prompts), batch_size, shuffle=True, seed=seed + ep):
             x, mask, y = _encode_batch(tok, [prompts[i] for i in idx], [answers[i] for i in idx], max_len)
-            with torch.autocast(dev.type, dtype=torch.float16, enabled=dev.type == "cuda"):
-                loss = model(input_ids=x.to(dev), attention_mask=mask.to(dev), labels=y.to(dev)).loss
-            opt.zero_grad(set_to_none=True)
-            scaler.scale(loss).backward()
+            n_tok = max(1, int((y[:, 1:] != -100).sum()))
+            while True:
+                opt.zero_grad(set_to_none=True)
+                total = 0.0
+                try:
+                    for a in range(0, len(idx), micro):
+                        xs, ms, ys = (t[a:a + micro].to(dev) for t in (x, mask, y))
+                        with torch.autocast(dev.type, dtype=torch.float16, enabled=dev.type == "cuda"):
+                            loss_sum, _ = _answer_loss(model, xs, ms, ys)
+                        loss = loss_sum / n_tok                       # mean over the whole batch's answer tokens
+                        scaler.scale(loss).backward()
+                        total += loss.item()
+                    break
+                except torch.cuda.OutOfMemoryError:
+                    if micro == 1:
+                        raise
+                    del xs, ms, ys
+                    loss = loss_sum = None
+                    opt.zero_grad(set_to_none=True)
+                    torch.cuda.empty_cache()
+                    micro = max(1, micro // 2)
+                    print(f"out of GPU memory at step {step + 1}; retrying with micro_batch={micro}")
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             scaler.step(opt)
             scaler.update()
             sched.step()
             step += 1
-            run += loss.item()
+            run += total
+            if step == 1 and dev.type == "cuda":
+                print(f"peak GPU memory after the first step: {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB (micro_batch={micro})")
             if step % log_every == 0:
                 print(f"epoch {ep + 1} step {step}/{steps} loss {run / log_every:.3f} ({time.time() - t0:.0f}s)")
                 run = 0.0
