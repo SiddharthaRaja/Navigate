@@ -103,6 +103,10 @@ def push_to_hub(paths, repo, folders=("bench", "gazetteer"), private=True):
     from huggingface_hub import HfApi
     api = HfApi(token=get_secret("HF_TOKEN"))
     api.create_repo(repo, repo_type="dataset", private=private, exist_ok=True)
+    import glob
+    import pandas as pd
+    for t in glob.glob(f"{paths['root']}/bench/{paths['city']}/test*.parquet"):     # friends-and-family rows stay private
+        assert "private" not in set(pd.read_parquet(t, columns=["source"])["source"]), f"{t} holds private rows: not uploading"
     for f in folders:
         src = f"{paths['root']}/{f}/{paths['city']}"
         api.upload_folder(folder_path=src, path_in_repo=f"{f}/{paths['city']}", repo_id=repo, repo_type="dataset",

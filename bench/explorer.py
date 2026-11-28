@@ -31,7 +31,8 @@ def export(test, runs, results, out_path, city="hyderabad", note=""):
             kind is one of: "local" (our baselines / models), "open" (Nominatim, Photon), "paid", "reference"
     results: the tidy table from metrics.summarise, all models concatenated
     """
-    t = add_slices(test).reset_index(drop=True)
+    from .realworld import public_only
+    t = add_slices(public_only(test)).reset_index(drop=True)          # private (friends-and-family) rows never published
     for c in ROW_COLS:
         if c not in t:
             t[c] = None
