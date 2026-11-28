@@ -53,11 +53,13 @@ def coverage_report(df, best_dist, by="split"):
     return d.groupby(by)["d"].agg(**{f"hint<={t}m": (lambda x, t=t: (x <= t).mean()) for t in (100, 500, 1000)}).round(3)
 
 
-def make_all(train, others, gazetteer_geocoder, pins, cold_frac=0.35, k_places=6, k_similar=3, seed=7, log=print):
+def make_all(train, others, gazetteer_geocoder, pins, cold_frac=0.35, k_places=6, k_similar=3, seed=7, log=print, fit_on=None):
     """Hint strings for the training rows and for each frame in `others` (dict name -> DataFrame).
 
     Training rows never see their own building; `cold_frac` of them also lose every neighbour in their own H3-7
     cell (simulated cold area). Other frames retrieve from the whole training set, as at test time.
+    `fit_on`: a larger training frame to retrieve neighbours from (default: `train` itself). Used by GRPO, which
+    builds hints for a few thousand rows but must retrieve from the same memory the SFT model saw.
     Returns (train_hints, {name: hints}, coverage table)."""
     import time
     import numpy as np
@@ -65,7 +67,9 @@ def make_all(train, others, gazetteer_geocoder, pins, cold_frac=0.35, k_places=6
     from bench.retrieval import SimilarAddresses, best_hint_distance
     t0 = time.time()
     real = ~train["abstain"].to_numpy() if "abstain" in train else np.ones(len(train), bool)
-    sa = SimilarAddresses().fit(train[real])                  # gibberish rows are never retrieved as neighbours
+    pool = train if fit_on is None else fit_on
+    pool_real = ~pool["abstain"].to_numpy() if "abstain" in pool else np.ones(len(pool), bool)
+    sa = SimilarAddresses().fit(pool[pool_real])                  # gibberish rows are never retrieved as neighbours
     rng = np.random.default_rng(seed)
     cold = (rng.random(len(train)) < cold_frac) & real
     frames = {"train": (train, dict(same_building=train["building_id"].to_numpy(), cold_mask=cold))}
