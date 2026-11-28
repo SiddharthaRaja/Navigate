@@ -27,7 +27,7 @@ import pandas as pd
 from .geo import UTM, geohash_encode, haversine_m
 
 ACC = [100, 200, 500, 1000, 2000]
-SLICES = ["style", "relation", "noise_level", "lang", "ref_in_gazetteer", "ring", "source", "pin_state", "cold_depth", "has_house_no", "paraphrased", "area_seen"]
+SLICES = ["style", "relation", "noise_level", "lang", "ref_in_gazetteer", "ring", "source", "pin_state", "cold_depth", "has_house_no", "paraphrased", "area_seen", "specificity"]
 NOISE_OPS = ["typo", "abbrev", "merge", "junk", "shuffle", "omit", "lang", "name_variant", "instructions", "wrong_pin_far", "wrong_pin_adjacent"]
 
 
@@ -81,7 +81,8 @@ def add_slices(truth):
     """Derived columns that results are sliced by."""
     t = truth.copy()
     pit, ptr = t.get("pincode_in_text"), t.get("pincode_true")
-    t["pin_state"] = np.where(pit.isna(), "no pincode", np.where(ptr.isna(), "unknown", np.where(pit == ptr, "correct pincode", "wrong pincode")))
+    same = (pit.astype("string").fillna("") == ptr.astype("string").fillna("")).to_numpy(bool)     # NA-safe on any pandas
+    t["pin_state"] = np.where(pit.isna(), "no pincode", np.where(ptr.isna(), "unknown", np.where(same, "correct pincode", "wrong pincode")))
     if "nn_train_m" in t:
         nn = t["nn_train_m"].astype(float)
         t["cold_depth"] = np.where(~t["split"].isin(["test_cold"]), None, np.where(nn > 300, "cold interior (>300 m from train)", "cold border"))

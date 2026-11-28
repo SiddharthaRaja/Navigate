@@ -52,16 +52,21 @@ PHRASES = {
         "WITHIN": ["{x} lopala", "{x} lo", "{x} lopali"],
     },
 }
+OFFSET_PHRASES_SPOKEN = ["{d} m after {x}", "{d} metres from {x}", "{d}m ahead of {x}", "about {d} m from {x}",
+                         "2nd lane after {x}", "first lane after {x}", "{x} se {d} meter aage", "{x} nundi {d} meters"]
 OFFSET_PHRASES = ["{d} m {dir} of {x}", "{d}m {dir} of {x}", "{d} mtrs {dir} of {x}", "about {d} metres {dir} of {x}",
                   "{d} meters {dir} from {x}", "{d} m towards {dir} from {x}", "approx {d}m {dir} side of {x}"]
 DIR_SHORT = {"north": "N", "north-east": "NE", "east": "E", "south-east": "SE", "south": "S", "south-west": "SW", "west": "W", "north-west": "NW"}
 
-STYLE_MIX = {"formal": 0.34, "landmark": 0.36, "offset": 0.10, "minimal": 0.10, "complex": 0.10}      # complex only if available
+STYLE_MIX = {"formal": 0.40, "landmark": 0.36, "offset": 0.02, "minimal": 0.08, "complex": 0.14}      # complex only if available
+# v2 (28 Nov): offset 10% -> 2% and minimal 10% -> 8% after the human review (62% of offset rows and 64% of minimal
+# rows were judged unrealistic or unfindable); formal and complex take the share.
 NOISE_MIX = {"clean": 0.35, "light": 0.40, "heavy": 0.25}
 REL_WEIGHT = {"NEAR": 1.0, "ACROSS_THE_ROAD": 6.0, "BESIDE": 6.0, "BEHIND": 6.0, "DOWN_THE_ROAD": 3.0, "AROUND_THE_CORNER": 3.0}
 SUBSTANTIVE = ["typo", "abbrev", "merge", "junk", "shuffle", "omit", "lang", "wrong_pin_far", "wrong_pin_adjacent", "instructions", "name_variant"]
 OP_WEIGHT = {"typo": 3, "abbrev": 3, "merge": 1.5, "junk": 1, "shuffle": 1.5, "omit": 2, "lang": 1.5, "wrong_pin_far": 0.5,
              "wrong_pin_adjacent": 0.7, "instructions": 1, "name_variant": 1.5}
+OP_WEIGHT["junk"] = 0.5      # v2: random symbols (//, ;;) read as machine-made in the review
 
 
 def _stable(s, mod):
@@ -97,6 +102,20 @@ def unit_number(rng):
             f"Block {'ABCD'[rng.integers(4)]}, Flat {n}", f"{'ABCDEFG'[rng.integers(7)]}-{n}"][rng.integers(10)]
 
 
+def nearest_named_road(targets, roads, radius_m=150):
+    """Name of the nearest named drivable road within radius_m of each target building (None if there is none)."""
+    import geopandas as gpd
+    from .context import UTM
+    named = roads.dropna(subset=["name"])
+    named = named[named["name"].astype(str).str.len() >= 4]
+    if named.crs is None or str(named.crs) != str(UTM):
+        named = named.to_crs(UTM)
+    pts = gpd.GeoDataFrame(geometry=gpd.points_from_xy(targets["lon"], targets["lat"]), crs="EPSG:4326").to_crs(UTM)
+    j = gpd.sjoin_nearest(pts, named[["name", "geometry"]], how="left", max_distance=radius_m, distance_col="_d")
+    j = j[~j.index.duplicated(keep="first")]
+    return j["name"].reindex(range(len(targets))).where(lambda x: x.notna(), None).to_numpy()
+
+
 def name_variant(name, rng):
     """How a person shortens or mangles a place name (beyond spelling slips)."""
     toks = name.split()
@@ -116,9 +135,13 @@ def name_variant(name, rng):
 class Generator:
     """Holds the lookup tables once, then writes rows for any set of target buildings."""
 
-    def __init__(self, targets, relations, landmarks, city="hyderabad", seed=7):
+    def __init__(self, targets, relations, landmarks, city="hyderabad", seed=7, roads=None, street_radius_m=150):
         self.city = city
         self.t = targets.reset_index(drop=True)
+        # v2: people name the road they live off, not only the one their door is on. `street` (from notebook 04) is
+        # set only when the nearest road is named and within 40 m (8% of buildings). With `roads` given, every
+        # building also gets the nearest *named* road within `street_radius_m` as `street_near`.
+        self.t["street_near"] = nearest_named_road(self.t, roads, street_radius_m) if roads is not None else None
         self.house_seq = dict(zip(self.t["building_id"], house_sequence(self.t)))
         lm = landmarks.set_index("landmark_id")
         # A "landmark" that is just a place name ("Hyderabad", or a colony's own name) makes nonsense like
@@ -151,6 +174,21 @@ class Generator:
         self.seed = seed
 
     # ------------------------------------------------------------ pieces
+    def _same_place(self, i, r):
+        """True when landmark i is really the address's own area ("Ravindra Nagar Community Hall" in Ravindra Nagar
+        is fine, a landmark called just "Ravindra Nagar" is not)."""
+        from .context import name_key
+        k = name_key(str(self.lm.at[self.rel_lm[i], "name"]))
+        k = re.sub(r"\s+(colony|nagar|clny|ngr|basti|enclave|layout|phase \w+|i{1,3}|iv|\d)$", "", k)
+        own = {name_key(str(v)) for v in (r.locality, r.suburb, r.area_name) if isinstance(v, str)}
+        own |= {re.sub(r"\s+(colony|nagar|clny|ngr|basti|enclave|layout|phase \w+|i{1,3}|iv|\d)$", "", o) for o in own}
+        if not k:
+            return False
+        if k in own:
+            return True
+        from rapidfuzz import fuzz                  # spelling variants: "Munaganoor" vs "Munaganur"
+        return any(o and fuzz.ratio(k, o) >= 85 for o in own)
+
     def _pick_landmark(self, building_id, rng, allow_cold, want=None, exclude=None):
         se = self.span.get(building_id)
         if se is None:
@@ -211,6 +249,8 @@ class Generator:
                   (style == "complex" and rng.random() < 0.2) or (style == "minimal" and rng.random() < 0.4)
         if need_lm and want_relation != "WITHIN":
             ref = self._pick_landmark(r.building_id, rng, allow_cold, want=want_relation)
+            if ref is not None and self._same_place(ref, r):
+                ref = None
             if ref is not None and style == "landmark" and rng.random() < 0.15:
                 ref2 = self._pick_landmark(r.building_id, rng, allow_cold, exclude=self.rel_lm[ref])
         if ref is None and style in ("landmark", "offset"):
@@ -233,9 +273,13 @@ class Generator:
                 dr = max(dr, 10)
                 direction = self.rel_dir[i]
                 dtxt = direction if rng.random() < 0.7 else DIR_SHORT[direction]
-                txt = OFFSET_PHRASES[rng.integers(len(OFFSET_PHRASES))].format(d=dr, dir=dtxt, x=nm)
-                olat, olon = offset_point(row["lat"], row["lon"], COMPASS_DEG[direction], dr)
-                oracle.append(float(haversine_m(r.lat, r.lon, olat, olon)))
+                if rng.random() < 0.25:             # compass directions are rare in real addresses
+                    txt = OFFSET_PHRASES[rng.integers(len(OFFSET_PHRASES))].format(d=dr, dir=dtxt, x=nm)
+                    olat, olon = offset_point(row["lat"], row["lon"], COMPASS_DEG[direction], dr)
+                    oracle.append(float(haversine_m(r.lat, r.lon, olat, olon)))
+                else:                               # "100 m after X": a distance, no direction; the landmark is the clue
+                    txt = OFFSET_PHRASES_SPOKEN[rng.integers(len(OFFSET_PHRASES_SPOKEN))].format(d=dr, x=nm)
+                    oracle.append(float(d))
                 return txt, "OFFSET"
             lg = "en"
             if "lang" in ops:
@@ -256,6 +300,8 @@ class Generator:
                 comp["building"] = r.bname; oracle.append(0.0)
             if isinstance(r.street, str) and rng.random() < 0.9:
                 comp["street"] = r.street
+            elif isinstance(r.street_near, str) and rng.random() < 0.6:
+                comp["street"] = r.street_near
             if ref is not None:
                 comp["landmark"], relation = lm_phrase(ref)
             if has_area and rng.random() < 0.95:
@@ -264,7 +310,7 @@ class Generator:
                 comp["locality"] = r.locality
             if isinstance(r.suburb, str) and rng.random() < 0.5:
                 comp["suburb"] = r.suburb
-            p_city, p_state, p_pin = 0.9, 0.25, 0.75
+            p_city, p_state, p_pin = 0.95, 0.25, 0.9
         elif style == "landmark":
             if rng.random() < 0.25:
                 comp["unit"] = unit_number(rng)
@@ -277,11 +323,13 @@ class Generator:
                 comp["landmark2"], _ = lm_phrase(ref2)
             if isinstance(r.street, str) and rng.random() < 0.4:
                 comp["street"] = r.street
+            elif isinstance(r.street_near, str) and rng.random() < 0.35:
+                comp["street"] = r.street_near
             if isinstance(r.locality, str) and rng.random() < 0.85:
                 comp["locality"] = r.locality
             if isinstance(r.suburb, str) and rng.random() < 0.3:
                 comp["suburb"] = r.suburb
-            p_city, p_state, p_pin = 0.7, 0.1, 0.5
+            p_city, p_state, p_pin = 0.9, 0.1, 0.8
         elif style == "complex":
             if rng.random() < 0.9:
                 comp["unit"] = unit_number(rng)
@@ -290,31 +338,41 @@ class Generator:
             relation = "WITHIN"
             if isinstance(r.street, str) and rng.random() < 0.5:
                 comp["street"] = r.street
+            elif isinstance(r.street_near, str) and rng.random() < 0.4:
+                comp["street"] = r.street_near
             if ref is not None:
                 comp["landmark"], _ = lm_phrase(ref)
             if isinstance(r.locality, str) and rng.random() < 0.9:
                 comp["locality"] = r.locality
             if isinstance(r.suburb, str) and rng.random() < 0.3:
                 comp["suburb"] = r.suburb
-            p_city, p_state, p_pin = 0.9, 0.2, 0.7
+            p_city, p_state, p_pin = 0.95, 0.2, 0.9
         elif style == "offset":
             comp["landmark"], relation = lm_phrase(ref, offset=True)
             if isinstance(r.locality, str) and rng.random() < 0.8:
                 comp["locality"] = r.locality
-            p_city, p_state, p_pin = 0.7, 0.05, 0.3
+            p_city, p_state, p_pin = 0.85, 0.05, 0.6
         else:                                           # minimal: what a hurried person types
             kind = rng.integers(0, 4)
             if ref is not None:
                 comp["landmark"], relation = lm_phrase(ref)
-            elif kind == 0 and isinstance(r.street, str):
-                comp["street"] = r.street
+            elif kind == 0 and isinstance(r.street if isinstance(r.street, str) else r.street_near, str):
+                comp["street"] = r.street if isinstance(r.street, str) else r.street_near
             elif kind == 1 and has_area:
                 comp["area"] = r.area_name
             if isinstance(r.locality, str):
                 comp["locality"] = r.locality
             elif isinstance(r.suburb, str):
                 comp["suburb"] = r.suburb
-            p_city, p_state, p_pin = 0.5, 0.0, 0.25
+            p_city, p_state, p_pin = 0.7, 0.0, 0.4
+
+        # v2: floors ("3rd Floor") as real addresses carry them (27% mention a floor or building); invented but harmless
+        if big and style in ("formal", "landmark", "complex") and rng.random() < 0.18:
+            fl = int(rng.integers(0, 12))
+            ftxt = ["Ground Floor", "1st Floor", "2nd Floor", "3rd Floor", "4th Floor", "5th Floor", "6th Floor", "7th Floor",
+                    "8th Floor", "9th Floor", "10th Floor", "11th Floor"][fl]
+            comp["unit"] = f"{comp['unit']}, {ftxt}" if "unit" in comp and "Floor" not in comp["unit"] else comp.get("unit", ftxt)
+            synth.append("floor")
 
         # every address must say SOMETHING about where it is
         if not any(k in comp for k in ("building", "street", "landmark", "area", "locality", "suburb")):
@@ -396,7 +454,7 @@ class Generator:
                     applied.append(op)
         fmt = []
         u = rng.random()
-        if u < 0.30:
+        if u < 0.18:
             text = nz.recase(text, rng); fmt.append("case")
         if rng.random() < 0.12:
             text = nz.strip_commas(text, rng); fmt.append("nocomma")
@@ -412,6 +470,7 @@ class Generator:
             pincode_true=pin_true, pincode_in_text=pin_text, style=style, relation=relation, lang=lang,
             components=json.dumps(comp, ensure_ascii=False), noise_ops=",".join(applied), format_ops=",".join(fmt),
             noise_level=level_real, synthetic_tokens=",".join(synth),
+            specificity="underspecified" if not any(k in comp for k in ("building", "street", "landmark", "area", "house_no")) else "specific",
             oracle_err_m=round(min(oracle), 1) if oracle else np.nan, abstain=False, source="synthetic",
             ring=r.ring, nn_train_m=r.nn_train_m, locality=r.locality if isinstance(r.locality, str) else None,
             area_seen=getattr(r, "split", "train") != "holdout_cold",       # False = the building is in a cold cell
@@ -432,6 +491,9 @@ class Generator:
         """Write n_variants addresses for each building in `targets`. Deterministic for a given seed."""
         rng = np.random.default_rng([self.seed, seed])
         rows = []
+        if "street_near" not in targets:
+            sn = dict(zip(self.t["building_id"], self.t["street_near"]))
+            targets = targets.assign(street_near=targets["building_id"].map(sn))
         for r in targets.itertuples(index=False):
             for v in range(n_variants):
                 row = self.row(r, rng, allow_cold=allow_cold, want_relation=want_relation)
@@ -559,9 +621,61 @@ def real_test_set(gaz_dir, cold_cells=(), max_rows=3000, seed=3):
     parts = [d for d in (real_osm_rows(gaz_dir, cold_cells), real_overture_rows(gaz_dir, cold_cells)) if len(d)]
     df = pd.concat(parts, ignore_index=True)
     if len(df) > max_rows:
-        df = df.groupby("source", group_keys=False).apply(lambda g: g.sample(min(len(g), max_rows // df["source"].nunique()), random_state=seed))
+        k = max_rows // df["source"].nunique()
+        df = pd.concat([g.sample(min(len(g), k), random_state=seed) for _, g in df.groupby("source")])
     df = df.reset_index(drop=True)
     df["area_seen"] = ~df["in_cold_cell"].astype(bool)
     df.insert(0, "split", "test_real")
     df.insert(0, "id", [f"test_real_{i:06d}" for i in range(len(df))])
     return df
+
+
+def real_train_set(gaz_dir, test_real, cold_cells=(), min_dist_m=25.0, max_sim=0.9, n_val=600, seed=4):
+    """v2: real addresses for TRAINING (plus a small real validation set for the router).
+
+    Every real address not used in test_real, with three leak rules:
+      1. nothing inside a cold (locked) cell,
+      2. nothing within `min_dist_m` of any test_real address (same shop, same building),
+      3. no near-copy of a test_real text (character 3-4-gram cosine >= `max_sim`).
+    Returns (train_real, val_real)."""
+    from scipy.spatial import cKDTree
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    parts = [d for d in (real_osm_rows(gaz_dir, cold_cells), real_overture_rows(gaz_dir, cold_cells)) if len(d)]
+    df = pd.concat(parts, ignore_index=True).drop_duplicates("text")
+    n0 = len(df)
+    df = df[~df["text"].isin(set(test_real["text"]))]
+    df = df[~df["in_cold_cell"].astype(bool)]
+    n_cold = n0 - len(df)
+    lat0 = np.radians(17.4)
+    xy = lambda la, lo: np.c_[np.radians(lo) * 6371000 * np.cos(lat0), np.radians(la) * 6371000]
+    tree = cKDTree(xy(test_real["lat"].to_numpy(float), test_real["lon"].to_numpy(float)))
+    d, _ = tree.query(xy(df["lat"].to_numpy(float), df["lon"].to_numpy(float)), k=1)
+    near = d < min_dist_m
+    vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 4), sublinear_tf=True, dtype=np.float32).fit(
+        pd.concat([df["text"], test_real["text"]]))
+    S = vec.transform(df["text"]) @ vec.transform(test_real["text"]).T
+    sim = np.asarray(S.max(axis=1).todense()).ravel()
+    dup = sim >= max_sim
+    df = df[~near & ~dup].reset_index(drop=True)
+    print(f"real addresses: {n0:,} -> {len(df):,} after leak rules (cold/test text {n_cold:,}, within {min_dist_m:.0f} m of a test "
+          f"address {int(near.sum()):,}, near-copy of a test text {int((dup & ~near).sum()):,})")
+    df["area_seen"] = True
+    df = df.sample(frac=1.0, random_state=seed).reset_index(drop=True)
+    val = df.head(n_val).copy(); train = df.iloc[n_val:].copy()
+    val.insert(0, "split", "val_real"); train.insert(0, "split", "train")
+    val.insert(0, "id", [f"val_real_{i:06d}" for i in range(len(val))])
+    train.insert(0, "id", [f"train_real_{i:06d}" for i in range(len(train))])
+    return train, val
+
+
+def extra_validation_sets(gen, targets, test, relations, n_cold=1000, per_relation=50, seed=21):
+    """v2: validation rows for the situations the router must learn: buildings in locked areas (val_cold) and
+    relation addresses (val_rel). Built only from held-out buildings that no test set uses."""
+    used = set(test["building_id"])
+    hc = targets[(targets["split"] == "holdout_cold") & ~targets["building_id"].isin(used)]
+    val_cold = gen.generate(hc.sample(min(n_cold, len(hc)), random_state=seed), "val_cold", seed=seed, abstain_frac=0.02)
+    left = targets[targets["split"].isin(["holdout_warm", "holdout_cold"]) & ~targets["building_id"].isin(used | set(val_cold["building_id"]))]
+    val_rel = relation_test_set(gen, left, relations, per_relation=per_relation, seed=seed + 1)
+    val_rel["split"] = "val_rel"
+    val_rel["id"] = [f"val_rel_{i:06d}" for i in range(len(val_rel))]
+    return val_cold, val_rel
