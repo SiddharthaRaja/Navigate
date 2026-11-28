@@ -213,21 +213,43 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
 
 
 @torch.no_grad()
-def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=160, max_new_tokens=16):
-    """Greedy decoding. Returns DataFrame id, lat, lon, raw (the text the model wrote), latency_ms."""
+def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=160, max_new_tokens=16, samples=0, temperature=0.7):
+    """Greedy decoding. Returns DataFrame id, lat, lon, raw (the text the model wrote), latency_ms.
+
+    samples > 0 also draws that many answers with some randomness and adds `spread_m`: the median distance of
+    those answers from the greedy one. A model that keeps writing the same place is sure of it; the router uses
+    this as model C's confidence."""
     dev = device()
     model.eval()
     tok.padding_side = "left"                                   # generation needs the prompt flush against the answer
     tok.truncation_side = "left"                                # an over-long prompt loses its start, never the answer cue
     prompts = [build_prompt(tok, t, fmt, c) for t, c in zip(df["text"].fillna(""), context or [None] * len(df))]
-    raw, ms = [], []
+    raw, ms, sampled = [], [], []
     for idx in batches(len(prompts), batch_size):
         t0 = time.time()
         enc = tok([prompts[i] for i in idx], return_tensors="pt", padding=True, truncation=True, max_length=max_len, add_special_tokens=False).to(dev)
         with torch.autocast(dev.type, dtype=torch.float16, enabled=dev.type == "cuda"):
             out = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False, pad_token_id=tok.pad_token_id)
         raw += tok.batch_decode(out[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
+        if samples:
+            with torch.autocast(dev.type, dtype=torch.float16, enabled=dev.type == "cuda"):
+                smp = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=True, temperature=temperature,
+                                     num_return_sequences=samples, pad_token_id=tok.pad_token_id)
+            txt = tok.batch_decode(smp[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
+            sampled += [txt[j * samples:(j + 1) * samples] for j in range(len(idx))]
         ms += [(time.time() - t0) * 1000 / len(idx)] * len(idx)
     ll = [decode_target(r, fmt) for r in raw]
-    return pd.DataFrame({"id": df["id"].to_numpy(), "lat": [p[0] if p else np.nan for p in ll], "lon": [p[1] if p else np.nan for p in ll],
-                         "raw": raw, "latency_ms": ms})
+    out = pd.DataFrame({"id": df["id"].to_numpy(), "lat": [p[0] if p else np.nan for p in ll], "lon": [p[1] if p else np.nan for p in ll],
+                        "raw": raw, "latency_ms": ms})
+    if samples:
+        from bench.geo import haversine_m
+        spread = []
+        for g, smp in zip(ll, sampled):
+            pts = [decode_target(t, fmt) for t in smp]
+            pts = [q for q in pts if q]
+            if g is None or not pts:
+                spread.append(np.nan); continue
+            d = haversine_m(np.full(len(pts), g[0]), np.full(len(pts), g[1]), np.array([q[0] for q in pts]), np.array([q[1] for q in pts]))
+            spread.append(float(np.median(d)))
+        out["spread_m"] = spread
+    return out

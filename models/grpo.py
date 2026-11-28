@@ -124,3 +124,35 @@ def train(model, tok, lora_cfg, dataset, config, fmt="digipin"):
                           processing_class=tok, peft_config=lora_cfg)
     trainer.train()
     return trainer
+
+
+# ------------------------------------------------------------------ finding saved runs (Drive, or a Kaggle input)
+def find_adapter(name, runs_dir, exclude=()):
+    """Folder holding adapter_config.json for run `name`: runs/<name>/adapter, else any folder under /kaggle/input
+    whose path names the run, else the only adapter under /kaggle/input that is not excluded. None if not found."""
+    import os
+    own = f"{runs_dir}/{name}/adapter"
+    if os.path.exists(f"{own}/adapter_config.json"):
+        return own
+    if not os.path.exists("/kaggle/input"):
+        return None
+    found = [d for d, _, f in os.walk("/kaggle/input") if "adapter_config.json" in f]
+    named = [d for d in found if name in d]
+    if named:
+        return named[0]
+    rest = [d for d in found if not any(x in d for x in exclude)]
+    print("adapters found:", found)
+    return rest[0] if len(rest) == 1 else None
+
+
+def find_file(name, file, runs_dir, near=None):
+    """runs/<name>/<file>, else next to `near`, else a /kaggle/input folder whose path names the run."""
+    import os
+    for p in [f"{runs_dir}/{name}/{file}", f"{os.path.dirname(near)}/{file}" if near else None]:
+        if p and os.path.exists(p):
+            return p
+    if os.path.exists("/kaggle/input"):
+        hits = [f"{d}/{file}" for d, _, fs in os.walk("/kaggle/input") if file in fs and name in d]
+        if hits:
+            return hits[0]
+    return None

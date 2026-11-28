@@ -5,7 +5,8 @@ A small gradient-boosted classifier per tool estimates P(that tool is within 500
 prediction time, with no access to the truth:
   * how far the tools' answers are from each other (two independent tools agreeing is strong evidence);
   * how specific the lookup's match was (landmark / street / locality / pincode / none);
-  * the nearest-training-address similarity and model A's confidence, when available;
+  * the nearest-training-address similarity, model A's and B's confidence, and model C's self-agreement
+    (spread_m: how far apart its sampled answers land), when available;
   * simple text signals (length, pincode present, relation words, house number).
 The router answers with the tool that has the highest estimate.
 
@@ -39,7 +40,7 @@ def features(df, preds, lookup="gazetteer_rules"):
         for b in names[i + 1:]:
             lb, ob = P[b]["lat"].to_numpy(float), P[b]["lon"].to_numpy(float)
             X[f"gap_{a}_{b}"] = np.log1p(haversine_m(la, lo, lb, ob))          # NaN when either did not answer
-        for extra in ("sim", "conf"):
+        for extra in ("sim", "conf", "spread_m"):
             if extra in P[a]:
                 X[f"{extra}_{a}"] = P[a][extra].to_numpy(float)
     if lookup in P and "level" in P[lookup]:
@@ -111,3 +112,22 @@ def oracle(df, preds, candidates):
     lat = np.vstack([P[c]["lat"].to_numpy(float) for c in candidates])[pick, np.arange(len(df))]
     lon = np.vstack([P[c]["lon"].to_numpy(float) for c in candidates])[pick, np.arange(len(df))]
     return pd.DataFrame({"id": df["id"].to_numpy(), "lat": lat, "lon": lon})
+
+
+def trust_curve(df, pred, coverages=(1.0, 0.8, 0.6, 0.4), within_m=500):
+    """Accuracy when the router answers only its most confident share of addresses, per split and overall.
+    The rest would go to a call or a human: this is the 'fewer calls' view of the same router."""
+    keep = ~df["abstain"].to_numpy() if "abstain" in df else np.ones(len(df), bool)
+    d = df[keep].reset_index(drop=True)
+    p = pred.drop_duplicates("id").set_index("id").reindex(d["id"])
+    err = haversine_m(d["lat"].to_numpy(float), d["lon"].to_numpy(float), p["lat"].to_numpy(float), p["lon"].to_numpy(float))
+    conf = p["p_within"].to_numpy(float)
+    rows = []
+    for split in sorted(d["split"].unique()) + ["all"]:
+        m = np.ones(len(d), bool) if split == "all" else (d["split"] == split).to_numpy()
+        row = {"split": split}
+        for c in coverages:
+            k = m & (conf >= np.quantile(conf[m], 1 - c))
+            row[f"answer {int(c * 100)}%"] = float(np.mean(np.nan_to_num(err[k], nan=1e9) <= within_m))
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("split").round(3)
