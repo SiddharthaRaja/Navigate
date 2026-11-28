@@ -1,0 +1,1 @@
+{"model": "llm_sft_v3", "kind": "local", "about": "Qwen/Qwen2.5-0.5B-Instruct fine-tuned with LoRA to write the digipin code; hints v2 (6 gazetteer places, pincode centre, 3 similar training addresses; 35% simulated-cold training rows; 2% gibberish rows)."}

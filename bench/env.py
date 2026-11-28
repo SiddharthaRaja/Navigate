@@ -60,11 +60,28 @@ def setup(city="hyderabad", root=None, hf_repo=None):
         os.makedirs(p[k], exist_ok=True)
     if w == "kaggle":
         import_kaggle_inputs(p)
+    import_trained(p)
     hf_repo = hf_repo or os.environ.get("HF_DATA_REPO")
     if w != "colab" and hf_repo and not os.listdir(p["bench"]):
         from huggingface_hub import snapshot_download
         snapshot_download(hf_repo, repo_type="dataset", local_dir=root, token=get_secret("HF_TOKEN"))
     return p
+
+
+def import_trained(p):
+    """Small trained models kept in the repo (trained/<city>/<run>/: a LoRA adapter plus its validation predictions)
+    are copied into the runs folder when that run is missing there, so a later notebook (GRPO, predict-only runs)
+    finds them without attaching anything. Never overwrites a run that is already in place."""
+    import shutil
+    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "trained", p["city"])
+    if not os.path.isdir(src):
+        return
+    for run in sorted(os.listdir(src)):
+        dest = os.path.join(p["runs"], run)
+        if os.path.exists(os.path.join(dest, "adapter", "adapter_config.json")):
+            continue
+        shutil.copytree(os.path.join(src, run), dest, dirs_exist_ok=True)
+        print(f"trained model from the repo: {run} -> {dest}")
 
 
 GAZ_FILES = {"buildings.parquet", "landmarks.parquet", "roads.parquet", "areas.parquet", "addr_tagged.parquet", "entrances.parquet",
