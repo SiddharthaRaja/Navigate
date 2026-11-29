@@ -115,3 +115,48 @@ def operating_points(score, y, thresholds=(0.3, 0.5, 0.7, 0.85), target_precisio
     ok = prec >= target_precision
     best = float(rec[ok].max()) if ok.any() else 0.0
     return pd.DataFrame(rows).round(3), best
+
+
+class NeighbourPins:
+    """Do past addresses that read like this one carry the pincode the customer typed?
+
+    The pincode is removed from every text first, so the neighbours are found by the rest of the address
+    ("BHEL LIG Colony"). Training rows whose pincode was deliberately swapped are left out. Features: the share of
+    the k nearest training addresses whose true pincode equals the typed one (plain and similarity-weighted), and
+    whether the single nearest one agrees."""
+
+    def __init__(self, k=10, chunk=512):
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        self.k, self.chunk = k, chunk
+        self.vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 4), sublinear_tf=True, min_df=2, max_df=0.05,
+                                   dtype=np.float32, lowercase=True)
+
+    def fit(self, train):
+        ok = ~wrong_pin_label(train) & train["pincode_true"].notna().to_numpy()
+        if "abstain" in train:
+            ok &= ~train["abstain"].to_numpy()
+        t = strip_pin(train[ok])
+        self.X = self.vec.fit_transform(t["text"]).T.tocsr()
+        self.pin = t["pincode_true"].astype(str).str[:6].to_numpy()
+        return self
+
+    def features(self, df):
+        pin = df["text"].map(typed_pin).astype(object).to_numpy()
+        Q = self.vec.transform(strip_pin(df)["text"])
+        share, wshare, top1, sim1 = (np.full(len(df), np.nan) for _ in range(4))
+        for a in range(0, len(df), self.chunk):
+            S = (Q[a:a + self.chunk] @ self.X).toarray()
+            idx = np.argpartition(-S, self.k, axis=1)[:, :self.k]
+            sims = np.take_along_axis(S, idx, 1)
+            order = np.argsort(-sims, 1)
+            idx, sims = np.take_along_axis(idx, order, 1), np.take_along_axis(sims, order, 1)
+            for j in range(len(idx)):
+                p = pin[a + j]
+                if p is None:
+                    continue
+                same = self.pin[idx[j]] == p
+                share[a + j] = same.mean()
+                wshare[a + j] = (same * sims[j]).sum() / max(sims[j].sum(), 1e-9)
+                top1[a + j] = float(same[0])
+                sim1[a + j] = sims[j, 0]
+        return pd.DataFrame({"nb_share_same_pin": share, "nb_wshare_same_pin": wshare, "nb_top1_same_pin": top1, "nb_top1_sim": sim1})

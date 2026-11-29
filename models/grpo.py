@@ -67,7 +67,7 @@ def build_dataset(tok, df, context, fmt="digipin"):
     })
 
 
-def pick_prompts(train, n, seed=11, gibberish_share=0.02):
+def pick_prompts(train, n, seed=11, gibberish_share=0.02, real_share=0.25):
     """Training prompts for RL: real addresses first (they are where model C is weakest), the rest generated,
     and a small share of gibberish so the model keeps saying NONE."""
     rng = np.random.default_rng(seed)
@@ -75,7 +75,7 @@ def pick_prompts(train, n, seed=11, gibberish_share=0.02):
     real = train[(src != "synthetic") & ~train["abstain"]]
     gen = train[(src == "synthetic") & ~train["abstain"]]
     gib = train[train["abstain"]]
-    n_real = min(len(real), int(n * 0.25))
+    n_real = min(len(real), int(n * real_share))
     n_gib = min(len(gib), int(n * gibberish_share))
     parts = [real.sample(n_real, random_state=seed), gen.sample(min(len(gen), n - n_real - n_gib), random_state=seed),
              gib.sample(n_gib, random_state=seed)]
@@ -83,8 +83,9 @@ def pick_prompts(train, n, seed=11, gibberish_share=0.02):
 
 
 # ------------------------------------------------------------------ model
-def load_merged(base_name, sft_adapter, lora_r=16, lora_alpha=32, targets=("q_proj", "k_proj", "v_proj", "o_proj")):
-    """Base model with the SFT adapter merged in, plus the LoRA config for a fresh GRPO adapter."""
+def load_merged(base_name, sft_adapter, lora_r=16, lora_alpha=32, targets=("q_proj", "k_proj", "v_proj", "o_proj"), more_adapters=()):
+    """Base model with the SFT adapter merged in (then each of `more_adapters` in order, e.g. an earlier GRPO round),
+    plus the LoRA config for a fresh adapter. The merged model is what the KL leash points at."""
     lg._remove_old_torchao()
     import torch
     from peft import LoraConfig, PeftModel
@@ -96,6 +97,8 @@ def load_merged(base_name, sft_adapter, lora_r=16, lora_alpha=32, targets=("q_pr
     dtype = torch.float16 if torch.cuda.is_available() else torch.float32
     base = AutoModelForCausalLM.from_pretrained(base_name, torch_dtype=dtype)
     merged = PeftModel.from_pretrained(base, sft_adapter).merge_and_unload() if sft_adapter else base
+    for extra in more_adapters:
+        merged = PeftModel.from_pretrained(merged, extra).merge_and_unload()
     cfg = LoraConfig(r=lora_r, lora_alpha=lora_alpha, lora_dropout=0.05, target_modules=list(targets), task_type="CAUSAL_LM")
     return merged, tok, cfg
 

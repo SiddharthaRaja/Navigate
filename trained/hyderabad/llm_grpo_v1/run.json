@@ -1,0 +1,1 @@
+{"model": "llm_grpo_v1", "kind": "local", "about": "llm_sft_v3 plus GRPO (600 steps x 8 addresses x 8 answers, log-distance reward, KL beta 0.04, 50% simulated-cold hints)."}
