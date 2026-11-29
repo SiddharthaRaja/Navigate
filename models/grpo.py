@@ -115,7 +115,14 @@ def grpo_config(out_dir, max_steps=600, prompts_per_step=8, num_generations=8, l
     dropped = sorted(set(want) - known)
     if dropped:
         print("this TRL version has no setting for:", dropped)
-    return GRPOConfig(**{k: v for k, v in want.items() if k in known})
+    cfg = GRPOConfig(**{k: v for k, v in want.items() if k in known})
+    if torch.cuda.device_count() > 1:
+        # Kaggle's "GPU T4 x2": the Trainer would wrap the model in DataParallel, which GRPOTrainer refuses.
+        # Use one GPU (the model is small); the second simply stays idle.
+        _ = cfg._setup_devices
+        cfg._n_gpu = 1
+        print(f"{torch.cuda.device_count()} GPUs visible: training on one (GRPOTrainer does not support DataParallel)")
+    return cfg
 
 
 def train(model, tok, lora_cfg, dataset, config, fmt="digipin"):
