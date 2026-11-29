@@ -23,13 +23,23 @@ FAR_M = 20_000.0          # 20 km scores 0
 SCALE_M = 50.0            # the log curve: 0 m -> 1.0, 50 m -> 0.88, 500 m -> 0.48, 2 km -> 0.28, 20 km -> 0
 
 
-def distance_reward(d_m):
-    """1 at the truth, falling on a log scale, 0 at FAR_M or beyond. Every 10x closer earns about the same."""
+def distance_reward(d_m, shape="log"):
+    """1 at the truth, falling with distance.
+    log      (default, round 1): log scale, 0 at FAR_M; every 10x closer earns about the same
+    log20    : the same curve with a 20 m scale, so the last 100 m are worth more (doorstep precision)
+    bonus100 : log, plus 0.15 when within 100 m
+    sqrt     : ReaGeo's form, 1 - sqrt(d / 2 km), 0 beyond 2 km"""
     d = np.clip(np.asarray(d_m, float), 0, FAR_M)
-    return 1.0 - np.log1p(d / SCALE_M) / np.log1p(FAR_M / SCALE_M)
+    if shape == "sqrt":
+        return np.clip(1.0 - np.sqrt(d / 2000.0), 0.0, 1.0)
+    scale = 20.0 if shape == "log20" else SCALE_M
+    r = 1.0 - np.log1p(d / scale) / np.log1p(FAR_M / scale)
+    if shape == "bonus100":
+        r = r + 0.15 * (d <= 100)
+    return r
 
 
-def make_reward(fmt="digipin", invalid=-0.2):
+def make_reward(fmt="digipin", invalid=-0.2, shape="log"):
     """Reward function for GRPOTrainer. Columns lat, lon, abstain of the dataset arrive as keyword arguments.
 
     real address : distance_reward of the decoded code; an invalid code or NONE scores `invalid`
@@ -48,7 +58,7 @@ def make_reward(fmt="digipin", invalid=-0.2):
                 out.append(invalid)
                 continue
             d = float(haversine_m(np.array([la]), np.array([lo]), np.array([got[0]]), np.array([got[1]]))[0])
-            out.append(float(distance_reward(d)))
+            out.append(float(distance_reward(d, shape)))
         return out
     reward.__name__ = "distance_reward"
     return reward
@@ -128,9 +138,9 @@ def grpo_config(out_dir, max_steps=600, prompts_per_step=8, num_generations=8, l
     return cfg
 
 
-def train(model, tok, lora_cfg, dataset, config, fmt="digipin"):
+def train(model, tok, lora_cfg, dataset, config, fmt="digipin", reward_shape="log"):
     from trl import GRPOTrainer
-    trainer = GRPOTrainer(model=model, reward_funcs=[make_reward(fmt)], args=config, train_dataset=dataset,
+    trainer = GRPOTrainer(model=model, reward_funcs=[make_reward(fmt, shape=reward_shape)], args=config, train_dataset=dataset,
                           processing_class=tok, peft_config=lora_cfg)
     trainer.train()
     return trainer
