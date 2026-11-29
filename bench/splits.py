@@ -24,19 +24,20 @@ def ring_label(lat, lon, city="hyderabad"):
     return np.select([km < 5, km < 12, km < 20], ["core", "mid", "outer"], "fringe")
 
 
-def assign_splits(targets, cold_frac=0.15, holdout_frac=0.08, val_frac=0.02, seed=7, min_cell=200, city="hyderabad"):
+def assign_splits(targets, cold_frac=0.15, holdout_frac=0.08, val_frac=0.02, seed=7, min_cell=200, city="hyderabad", cold_cells=None):
     """Give every target building one label: train, val, holdout_warm or holdout_cold.
 
     Cold cells are sampled within each distance ring, so the cold set is not all city centre or all outskirts.
     Cells with fewer than min_cell target buildings are never chosen as cold (too little to test on).
+    cold_cells: a given list of cold H3-7 cells (v3: picked by area type in bench/areaprofile.stratified_cold).
     """
     rng = np.random.default_rng(seed)
     t = targets.copy()
     t["ring"] = ring_label(t["lat"].to_numpy(), t["lon"].to_numpy(), city)
 
     cells = t.groupby("h3_7").agg(n=("building_id", "size"), ring=("ring", lambda s: s.mode().iat[0])).reset_index()
-    cold = []
-    for _, g in cells[cells["n"] >= min_cell].groupby("ring"):
+    cold = list(cold_cells) if cold_cells is not None else []
+    for _, g in (cells.iloc[:0] if cold_cells is not None else cells[cells["n"] >= min_cell]).groupby("ring"):
         k = max(1, int(round(len(g) * cold_frac)))
         cold += list(rng.choice(g["h3_7"].to_numpy(), size=min(k, len(g)), replace=False))
     is_cold = t["h3_7"].isin(cold).to_numpy()

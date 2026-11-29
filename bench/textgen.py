@@ -679,3 +679,49 @@ def extra_validation_sets(gen, targets, test, relations, n_cold=1000, per_relati
     val_rel["split"] = "val_rel"
     val_rel["id"] = [f"val_rel_{i:06d}" for i in range(len(val_rel))]
     return val_cold, val_rel
+
+
+OUTSIDE_CITY = (r"(?i)\b(?:goa|margao|panaji|rajasthan|banswara|pakistan|saddar|karachi|sindh|nagarkurnool|mahabubnagar town|"
+                r"mumbai|bangalore|bengaluru|chennai|pune|vijayawada|visakhapatnam|warangal|karimnagar|nizamabad|kurnool|"
+                r"guntur|nellore|tirupati|delhi|kolkata)\b")
+
+
+def truth_check(df, targets, localities=None, pin_km=5.0, loc_km=3.0):
+    """Flags real addresses whose recorded point probably is not where the text says (the 30-row review found a
+    third of real misses were wrong points or other cities). Uses only the text, pincode centres and named
+    localities, never a model's answer. Adds truth_ok (bool) and truth_flag (why not). Rows are kept either way:
+    results are reported on all real rows and on the truth_ok ones."""
+    from .geo import haversine_m
+    out = df.copy()
+    flag = pd.Series("", index=out.index, dtype=object)
+    txt = out["text"].fillna("")
+    flag[txt.str.contains(OUTSIDE_CITY, regex=True)] = "other city"
+    pin = txt.str.extract(r"\b(\d{6})\b")[0]
+    flag[(flag == "") & pin.notna() & ~pin.str.startswith(("50",))] = "pincode outside Telangana"
+    cen = targets.dropna(subset=["pincode"]).groupby("pincode")[["lat", "lon"]].median()
+    c = cen.reindex(pin.fillna("-"))
+    d = haversine_m(out["lat"].to_numpy(), out["lon"].to_numpy(), c["lat"].to_numpy(), c["lon"].to_numpy()) / 1000
+    flag[(flag == "") & (d > pin_km)] = f"point > {pin_km:g} km from its pincode"
+    if localities is not None and len(localities):
+        loc = localities.dropna(subset=["name"])
+        names = loc["name"].str.lower()
+        too_big = {"hyderabad", "secunderabad", "rangareddy", "ranga reddy", "telangana", "cyberabad", "medchal", "sangareddy",
+                   "malkajgiri", "greater hyderabad", "old city"}
+        keep = (names.str.len() >= 6) & ~names.isin(too_big)
+        loc, names = loc[keep], names[keep]
+        lat = loc["lat"].to_numpy() if "lat" in loc else loc.geometry.to_crs("EPSG:4326").y.to_numpy()
+        lon = loc["lon"].to_numpy() if "lon" in loc else loc.geometry.to_crs("EPSG:4326").x.to_numpy()
+        by = {}
+        for n, a, o in zip(names, lat, lon):
+            by.setdefault(n, []).append((a, o))
+        low = txt.str.lower()
+        for i in out.index[flag == ""]:
+            hits = [n for n in by if n in low[i] and re.search(rf"\b{re.escape(n)}\b", low[i])]
+            if not hits:
+                continue
+            best = min(haversine_m(out.at[i, "lat"], out.at[i, "lon"], a, o) for n in hits for a, o in by[n]) / 1000
+            if best > loc_km:
+                flag[i] = f"point > {loc_km:g} km from the locality named"
+    out["truth_flag"] = flag
+    out["truth_ok"] = flag == ""
+    return out

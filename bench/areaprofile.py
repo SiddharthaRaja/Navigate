@@ -348,24 +348,29 @@ def area_types(c):
     col = lambda k: c[k].fillna(0) if k in c else z
     p = {k: _pct(c[k]) for k in ["bldg_per_km2", "fp_med", "seg_med_m", "office_ratio", "shop_ratio", "upscale_ratio",
                                   "complexes_per_km2", "km_centre", "elev_sd_m"] if k in c}
-    hills = p.get("elev_sd_m", z) + 2 * col("rock_share") + col("green_share")
+    hills = p.get("elev_sd_m", z) + 2 * col("rock_share") + col("green_share") + col("wc_tree")
     gov, ind, hi = col("gov_share"), col("industrial_share"), col("highrise_share")
     wg = col("water_share") + col("green_share") + col("rock_share")
     farm = col("farm_share") + col("wc_crop")
     pc = p.get("complexes_per_km2", z)
     t = pd.Series("mixed suburban", index=c.index)
+    ppop = _pct(c["pop_per_km2"]) if "pop_per_km2" in c else p["bldg_per_km2"]
+    crowd = pd.concat([p["bldg_per_km2"], ppop], axis=1).max(axis=1)          # OSM misses buildings in some areas
+    sparse = pd.concat([p["bldg_per_km2"], ppop], axis=1).max(axis=1)
+    tree = col("wc_tree") + col("green_share")
     rules = [
-        ("dense residential", p["bldg_per_km2"] >= 0.6),
+        ("dense residential", crowd >= 0.6),
         ("new gated outskirts", (c.km_centre >= 10) & ((pc >= 0.75) | (hi >= 0.3))),
-        ("market / commercial core", (p["shop_ratio"] >= 0.7) & (p["bldg_per_km2"] >= 0.6) & (c.km_centre <= 9)),
+        ("market / commercial core", (p["shop_ratio"] >= 0.7) & (crowd >= 0.6) & (c.km_centre <= 9)),
         ("IT / office corridor", ((p["office_ratio"] >= 0.8) & (p["fp_med"] >= 0.55) & (c.km_centre >= 7)) | (col("commercial_share") >= 0.2)),
-        ("planned affluent", (p["fp_med"] >= 0.6) & (c.km_centre <= 12) &
-         ((hills >= 0.9) if "elev_sd_m" in c else ((p["upscale_ratio"] >= 0.9) & (p["bldg_per_km2"] <= 0.75)))),
-        ("old-city core", (c.km_charminar <= 4.5) & (p["fp_med"] <= 0.45) & (p["bldg_per_km2"] >= 0.6)),
-        ("village fringe", (p["bldg_per_km2"] <= 0.25) & ((farm >= 0.15) | (c.km_centre >= 14))),
-        ("lake and green edge", wg >= 0.35),
+        ("village fringe", (sparse <= 0.3) & ((farm >= 0.15) | (c.km_centre >= 14))),
+        ("lake and green edge", (col("water_share") + col("green_share") + col("rock_share") >= 0.35) | (col("water_share") >= 0.25)),
         ("industrial", ind >= 0.2),
-        ("institutional / cantonment", gov >= 0.25),
+        ("institutional / cantonment", gov >= 0.3),
+        ("old-city core", (c.km_charminar <= 5) & (p["fp_med"] <= 0.55) & (crowd >= 0.6)),
+        ("planned affluent", (p["fp_med"] >= 0.6) & (c.km_centre <= 12) & (c.km_charminar > 5) & (p["bldg_per_km2"] <= 0.8) &
+         (((p["elev_sd_m"] >= 0.85) & (p["upscale_ratio"] >= 0.6)) if "elev_sd_m" in c
+          else ((p["upscale_ratio"] >= 0.9) & (p["bldg_per_km2"] <= 0.75)))),   # Banjara/Jubilee Hills: rocky hills
     ]
     for name, mask in rules:                 # later rules win, so the most specific ones are last
         t[mask.fillna(False)] = name

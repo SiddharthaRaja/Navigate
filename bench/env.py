@@ -33,9 +33,14 @@ def get_secret(name, default=None):
     return default
 
 
-def setup(city="hyderabad", root=None, hf_repo=None):
-    """Create the folders and return a dict of paths."""
+def setup(city="hyderabad", root=None, hf_repo=None, version=None):
+    """Create the folders and return a dict of paths.
+
+    version: None = the v2 benchmark (bench/<city>, runs/<city>). "v3" (or env NAV_DATA_VERSION=v3) = the rebuilt
+    benchmark with type-balanced new areas: bench/<city>_v3 and runs/<city>_v3, so v2 files and runs are never
+    overwritten. Map tables (gazetteer) are shared."""
     w = where()
+    version = version or os.environ.get("NAV_DATA_VERSION") or None
     if root is None:
         if os.environ.get("NAVIGATE_DATA"):
             root = os.environ["NAVIGATE_DATA"]
@@ -52,15 +57,17 @@ def setup(city="hyderabad", root=None, hf_repo=None):
         "where": w, "city": city, "root": root,
         "raw": f"{root}/raw",
         "gaz": f"{root}/gazetteer/{city}",      # notebooks 01-03: map tables
-        "bench": f"{root}/bench/{city}",        # notebooks 04-07: benchmark tables
-        "runs": f"{root}/runs/{city}",          # notebooks 08+: predictions and scores
+        "bench": f"{root}/bench/{city}" + (f"_{version}" if version else ""),   # notebooks 04-07: benchmark tables
+        "runs": f"{root}/runs/{city}" + (f"_{version}" if version else ""),     # notebooks 08+: predictions and scores
+        "version": version or "v2",
         "cache": f"{root}/cache/{city}",        # API caches (commercial ones are purged after 30 days)
     }
     for k in ("raw", "gaz", "bench", "runs", "cache"):
         os.makedirs(p[k], exist_ok=True)
     if w == "kaggle":
         import_kaggle_inputs(p)
-    import_trained(p)
+    if not version:
+        import_trained(p)                    # the trained v2 adapters belong to the v2 benchmark only
     hf_repo = hf_repo or os.environ.get("HF_DATA_REPO")
     if w != "colab" and hf_repo and not os.listdir(p["bench"]):
         from huggingface_hub import snapshot_download
