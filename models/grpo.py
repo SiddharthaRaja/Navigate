@@ -166,3 +166,47 @@ def find_file(name, file, runs_dir, near=None):
         if hits:
             return hits[0]
     return None
+
+
+# ---- Best-of-n baseline (rejection-sampling fine-tuning): the cheap alternative GRPO has to beat -----------------
+
+def best_of_n(pred, df, fmt="digipin", max_err_m=1000):
+    """Training rows for the best-of-n baseline. pred: lg.predict(..., samples=n, keep_samples=True) on df.
+
+    For each address the greedy and sampled answers are scored against the truth and the closest one becomes the
+    new training target (if it is within max_err_m; otherwise the row is dropped, as rejection sampling does).
+    Gibberish rows keep their NONE target. Returns (rows, report)."""
+    from bench.geo import haversine_m
+    p = pred.set_index("id")
+    keep, err = [], []
+    for r in df.itertuples():
+        x = p.loc[r.id]
+        if getattr(r, "abstain", False):
+            keep.append((r.Index, r.lat, r.lon)); err.append(0.0); continue   # target stays NONE (train_sft reads abstain)
+        cands = [lg.decode_target(t, fmt) for t in [x["raw"], *list(x["sample_raw"])]]
+        cands = [c for c in cands if c]
+        if not cands:
+            continue
+        a = np.array(cands)
+        d = haversine_m(np.full(len(a), r.lat), np.full(len(a), r.lon), a[:, 0], a[:, 1])
+        k = int(np.argmin(d))
+        if d[k] <= max_err_m:
+            keep.append((r.Index, a[k, 0], a[k, 1])); err.append(float(d[k]))
+    idx = [k[0] for k in keep]
+    rows = df.loc[idx].copy()
+    rows["lat"], rows["lon"] = [k[1] for k in keep], [k[2] for k in keep]   # target = the best answer the model wrote
+    real = ~rows.get("abstain", pd.Series(False, index=rows.index)).astype(bool)
+    rep = {"addresses": len(df), "kept": len(rows), "kept_share": round(len(rows) / max(1, len(df)), 3),
+           "best_err_median_m": round(float(np.median([e for e, ok in zip(err, real) if ok])), 1) if real.any() else None}
+    return rows, rep
+
+
+def trainable(merged, lora_cfg):
+    """A fresh LoRA on top of a merged model, ready for lg.train_sft: on the GPU, adapter weights in float32
+    (the frozen base stays float16; mixed-precision training cannot unscale float16 gradients)."""
+    from peft import get_peft_model
+    m = get_peft_model(merged, lora_cfg)
+    for p in m.parameters():
+        if p.requires_grad:
+            p.data = p.data.float()
+    return m.to(lg.device())

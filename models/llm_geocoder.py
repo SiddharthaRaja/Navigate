@@ -213,12 +213,16 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
 
 
 @torch.no_grad()
-def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=160, max_new_tokens=16, samples=0, temperature=0.7):
+def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=160, max_new_tokens=16, samples=0, temperature=0.7,
+            keep_samples=False, vote_radius_m=300):
     """Greedy decoding. Returns DataFrame id, lat, lon, raw (the text the model wrote), latency_ms.
 
-    samples > 0 also draws that many answers with some randomness and adds `spread_m`: the median distance of
-    those answers from the greedy one. A model that keeps writing the same place is sure of it; the router uses
-    this as model C's confidence."""
+    samples > 0 also draws that many answers with some randomness and adds:
+      spread_m    median distance of those answers from the greedy one (model C's confidence for the router)
+      vote_lat/vote_lon  the "vote" answer: of the greedy and sampled answers, the one closest (median distance)
+                  to all the others, i.e. where most answers cluster
+      vote_share  share of all answers within vote_radius_m of the vote answer
+    keep_samples=True also keeps the sampled texts (column sample_raw), e.g. to pick the best one for training."""
     dev = device()
     model.eval()
     tok.padding_side = "left"                                   # generation needs the prompt flush against the answer
@@ -252,4 +256,16 @@ def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=
             d = haversine_m(np.full(len(pts), g[0]), np.full(len(pts), g[1]), np.array([q[0] for q in pts]), np.array([q[1] for q in pts]))
             spread.append(float(np.median(d)))
         out["spread_m"] = spread
+        vlat, vlon, vshare = [], [], []
+        for g, smp in zip(ll, sampled):
+            pts = ([g] if g else []) + [q for q in (decode_target(t, fmt) for t in smp) if q]
+            if not pts:
+                vlat.append(np.nan); vlon.append(np.nan); vshare.append(np.nan); continue
+            a = np.array(pts)
+            d = haversine_m(a[:, None, 0], a[:, None, 1], a[None, :, 0], a[None, :, 1])
+            k = int(np.argmin(np.median(d, axis=1)))
+            vlat.append(a[k, 0]); vlon.append(a[k, 1]); vshare.append(float((d[k] <= vote_radius_m).mean()))
+        out["vote_lat"], out["vote_lon"], out["vote_share"] = vlat, vlon, vshare
+        if keep_samples:
+            out["sample_raw"] = sampled
     return out

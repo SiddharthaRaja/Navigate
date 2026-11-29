@@ -197,7 +197,7 @@ function start(data) {
   fill("fRel", [["", "any"], ...uniq("relation").map(v => [v, v.toLowerCase().replace(/_/g, " ")])]);
   fill("fNoise", [["", "any"], ...["clean", "light", "heavy", "real"].filter(v => R.noise_level.includes(v)).map(v => [v, v])]);
   fill("fGaz", [["", "any"], ...uniq("ref_in_gazetteer").map(v => [v, v.replace("landmark ", "")])]);
-  const pick = D.models.find(m => m.kind !== "reference" && !/centroid/.test(m.name)) || D.models[0];
+  const pick = D.models.find(m => m.name === "router") || D.models.find(m => m.kind !== "reference" && !/centroid/.test(m.name)) || D.models[0];
   $("model").value = state.model = pick.name;
   $("split").value = state.split = D.meta.splits.includes("test_warm") ? "test_warm" : D.meta.splits[0];
 
