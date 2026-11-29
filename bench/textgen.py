@@ -696,12 +696,14 @@ def truth_check(df, targets, localities=None, pin_km=5.0, loc_km=3.0):
     flag = pd.Series("", index=out.index, dtype=object)
     txt = out["text"].fillna("")
     flag[txt.str.contains(OUTSIDE_CITY, regex=True)] = "other city"
-    pin = txt.str.extract(r"\b(\d{6})\b")[0]
-    flag[(flag == "") & pin.notna() & ~pin.str.startswith(("50",))] = "pincode outside Telangana"
+    pin = txt.str.extract(r"\b(\d{6})\b")[0].astype(object)
+    has_pin = pin.notna().to_numpy()
+    telangana = pin.fillna("").astype(str).str.startswith("50").to_numpy()
+    flag[(flag == "").to_numpy() & has_pin & ~telangana] = "pincode outside Telangana"
     cen = targets.dropna(subset=["pincode"]).groupby("pincode")[["lat", "lon"]].median()
-    c = cen.reindex(pin.fillna("-"))
+    c = cen.reindex(pin.fillna("-").astype(str))
     d = haversine_m(out["lat"].to_numpy(), out["lon"].to_numpy(), c["lat"].to_numpy(), c["lon"].to_numpy()) / 1000
-    flag[(flag == "") & (d > pin_km)] = f"point > {pin_km:g} km from its pincode"
+    flag[(flag == "").to_numpy() & (np.nan_to_num(d, nan=0.0) > pin_km)] = f"point > {pin_km:g} km from its pincode"
     if localities is not None and len(localities):
         loc = localities.dropna(subset=["name"])
         names = loc["name"].str.lower()
