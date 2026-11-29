@@ -152,10 +152,19 @@ def purge_cache(path, max_age_days=30):
 def check_provider(name, key=None, samples=("Charminar, Hyderabad", "Road No 12, Banjara Hills, Hyderabad 500034", "near Kukatpally bus stop, KPHB")):
     """Send three easy addresses and show the raw and parsed answers. Do this before a full run."""
     p = PROVIDERS[name]
+    answers, denied = [], []
     for t in samples:
         js = p["call"](t, key)
-        print(t, "->", p["parse"](js), "| raw:", json.dumps(js)[:300])
+        a = p["parse"](js)
+        answers.append(a)
+        status = str((js or {}).get("status", "")) if isinstance(js, dict) else ""
+        if status in ("REQUEST_DENIED", "OVER_QUERY_LIMIT", "OVER_DAILY_LIMIT"):
+            denied.append((js or {}).get("error_message", status))
+        print(t, "->", a, "| raw:", json.dumps(js)[:300])
         time.sleep(1.1)
+    if denied or all(a is None for a in answers):
+        raise RuntimeError(f"{name}: the provider refused or answered none of 3 easy addresses, so the full run is not started "
+                           f"(nothing is saved). Reason: {denied[0] if denied else 'no answers'}")
 
 
 def run_provider(name, df, cache_path, key=None, city="hyderabad", limit=None, max_errors=20, progress=200):
