@@ -27,8 +27,8 @@ from bench.geo import digipin_decode, digipin_encode, geohash_decode, geohash_en
 from .common import batches, device, warmup_linear
 
 SYSTEM = {"digipin": "You are a geocoder for Hyderabad, India. Reply with the DIGIPIN code of the address and nothing else, or NONE if the text is not an address.",
-          "geohash": "You are a geocoder for Hyderabad, India. Reply with the 8-character geohash of the address and nothing else.",
-          "coords": "You are a geocoder for Hyderabad, India. Reply with the latitude and longitude of the address as two decimal numbers and nothing else."}
+          "geohash": "You are a geocoder for Hyderabad, India. Reply with the 8-character geohash of the address and nothing else, or NONE if the text is not an address.",
+          "coords": "You are a geocoder for Hyderabad, India. Reply with the latitude and longitude of the address as two decimal numbers and nothing else, or NONE if the text is not an address."}
 
 
 # ------------------------------------------------------------------ location <-> text

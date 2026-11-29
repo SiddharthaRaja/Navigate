@@ -12,12 +12,23 @@ the truth the model was lost (about 5% within 500 m on those rows). Version 2 ad
 import numpy as np
 
 from bench.baselines import find_pin
-from bench.geo import digipin_encode
+from bench.geo import digipin_encode, geohash_encode
+
+FMT = "digipin"          # the code written in the hints: digipin | geohash | coords (set to the model's output format)
 
 
 def code(lat, lon):
+    if FMT == "geohash":
+        return geohash_encode(lat, lon, 8)
+    if FMT == "coords":
+        return f"{lat:.5f}, {lon:.5f}"
     c = digipin_encode(lat, lon)
     return f"{c[:3]}-{c[3:6]}-{c[6:]}"
+
+
+def drop_similar(hints):
+    """The same hints without the 'Similar past addresses' part (retrieval-off ablation)."""
+    return ["\n".join(l for l in h.split("\n") if not l.startswith("Similar past addresses:")) for h in hints]
 
 
 def _short(text, n=40):
