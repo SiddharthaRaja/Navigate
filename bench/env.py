@@ -2,7 +2,7 @@
 
 Every notebook calls ``paths = setup()`` first. Data is never stored in the git repo.
 
-Colab : Google Drive, MyDrive/Navigate/data
+Colab : Google Drive, MyDrive/Navigate/data (zips dropped in MyDrive/Navigate/inputs are unpacked into it)
 Kaggle: /kaggle/working/Navigate/data  (pulled from a Hugging Face dataset repo if HF_DATA_REPO is set)
 Laptop: ./data  (or the NAVIGATE_DATA environment variable)
 """
@@ -66,6 +66,8 @@ def setup(city="hyderabad", root=None, hf_repo=None, version=None):
         os.makedirs(p[k], exist_ok=True)
     if w == "kaggle":
         import_kaggle_inputs(p)
+    if w == "colab":
+        import_drive_inputs(p)
     import_trained(p)                        # trained/<city> for v2, trained/<city>_v3 for v3: never mixed
     hf_repo = hf_repo or os.environ.get("HF_DATA_REPO")
     if w != "colab" and hf_repo and not os.listdir(p["bench"]):
@@ -96,16 +98,48 @@ GAZ_FILES = {"buildings.parquet", "landmarks.parquet", "roads.parquet", "areas.p
              "pincode_areas.parquet", "pincode_method.json", "manifest.json", "manifest_02.json"}
 
 
-def import_kaggle_inputs(p):
+def import_drive_inputs(p, inputs=None, scratch="/content/inputs"):
+    """Colab's stand-in for Kaggle's Add Input. Put the same zips you upload to Kaggle (navigate-v3.zip,
+    navigate-v3-para.zip) and any notebook's packed outputs (e.g. 12v3c_outputs.zip) in MyDrive/Navigate/inputs.
+    Each zip is unpacked and sorted into the data folder exactly like a Kaggle input (see import_kaggle_inputs).
+    Each zip is handled once (a marker file in inputs/ remembers it); files already in place are never overwritten."""
+    import glob
+    import zipfile
+    inputs = inputs or os.path.join(os.path.dirname(p["root"]), "inputs")
+    if not os.path.isdir(inputs):
+        os.makedirs(inputs, exist_ok=True)
+        print(f"put the dataset zips (navigate-v3.zip, navigate-v3-para.zip) in {inputs} and rerun this cell")
+        return
+    for z in sorted(glob.glob(f"{inputs}/*.zip")):
+        mark = f"{z}.{os.path.getsize(z)}.imported"
+        if os.path.exists(mark):
+            continue
+        dest = os.path.join(scratch, os.path.splitext(os.path.basename(z))[0])
+        with zipfile.ZipFile(z) as f:
+            f.extractall(dest)
+        import_kaggle_inputs(p, src=dest)
+        open(mark, "w").write("done")
+
+
+def import_kaggle_inputs(p, src="/kaggle/input"):
     """Kaggle cannot see Google Drive. Files you attach to a Kaggle notebook (Add Input > upload) appear under
     /kaggle/input. This copies every file it recognises into the folder the notebooks expect, whatever
-    folder structure the upload had. Files already in place are not overwritten."""
+    folder structure the upload had; an earlier notebook's packed outputs (paths with runs/) go back to the same place
+    under runs/, so its adapter and predictions are found. Files already in place are not overwritten."""
     import shutil
-    if not os.path.exists("/kaggle/input"):
+    if not os.path.exists(src):
         return
     copied = []
-    for d, _, files in os.walk("/kaggle/input"):
+    for d, _, files in os.walk(src):
         for f in files:
+            full = os.path.join(d, f)
+            if f"{os.sep}runs{os.sep}" in full:      # a notebook's packed outputs (runs/<city>/<run>/...): restore in place
+                out = os.path.join(p["root"], full[full.index(f"{os.sep}runs{os.sep}") + 1:])
+                if not os.path.exists(out):
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    shutil.copy(full, out)
+                    copied.append(f"{f} -> {os.path.dirname(out)}")
+                continue
             if f in GAZ_FILES:
                 dest = p["gaz"]
             elif f.startswith("paraphrase_") or f.endswith(".jsonl"):
@@ -118,7 +152,7 @@ def import_kaggle_inputs(p):
                 shutil.copy(os.path.join(d, f), dest)
                 copied.append(f"{f} -> {dest}")
     if copied:
-        print("copied from /kaggle/input:\n  " + "\n  ".join(copied))
+        print(f"copied from {src}:\n  " + "\n  ".join(copied))
 
 
 def push_to_hub(paths, repo, folders=("bench", "gazetteer"), private=True):

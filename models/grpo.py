@@ -140,9 +140,14 @@ def grpo_config(out_dir, max_steps=600, prompts_per_step=8, num_generations=8, l
 
 def train(model, tok, lora_cfg, dataset, config, fmt="digipin", reward_shape="log"):
     from trl import GRPOTrainer
+    import glob
     trainer = GRPOTrainer(model=model, reward_funcs=[make_reward(fmt, shape=reward_shape)], args=config, train_dataset=dataset,
                           processing_class=tok, peft_config=lora_cfg)
-    trainer.train()
+    # A checkpoint from an earlier, interrupted session (Colab keeps them on Drive, every save_steps): carry on from it.
+    resume = bool(glob.glob(f"{config.output_dir}/checkpoint-*"))
+    if resume:
+        print("resuming from the last checkpoint in", config.output_dir)
+    trainer.train(resume_from_checkpoint=True if resume else None)
     return trainer
 
 
