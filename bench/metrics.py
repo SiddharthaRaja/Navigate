@@ -178,3 +178,24 @@ def bootstrap_ci(err_m, stat=np.median, n_boot=500, seed=0):
     b = [stat(e[rng.integers(0, len(e), len(e))]) for _ in range(n_boot)]
     lo, hi = np.percentile(b, [2.5, 97.5])
     return (round(float(lo), 1), round(float(hi), 1))
+
+
+def v3_report(truth, scores, k=500):
+    """v3 benchmark summary in one table: share within k metres per split, new areas by area type, real addresses
+    with the bad test rows (truth_ok False) left out, and rewritten (paraphrased) vs template text."""
+    g = truth.merge(scores, on="id", how="left")
+    g = g[~g["abstain"].astype(bool)].copy()
+    g["hit"] = g["answered"].fillna(False).astype(bool) & (g["err_m"] <= k)
+    rows = [("split", s, len(x), x.hit.mean()) for s, x in g.groupby("split")]
+    if "area_type" in g:
+        c = g[g.split == "test_cold"]
+        rows += [("new areas by type", a, len(x), x.hit.mean()) for a, x in c.groupby("area_type")]
+    if "truth_ok" in g:
+        r = g[(g.split == "test_real") & g.truth_ok.fillna(True).astype(bool)]
+        rows.append(("real, bad test rows removed", "test_real", len(r), r.hit.mean()))
+    if "paraphrased" in g:
+        for v, x in g[g.split != "test_real"].groupby(g.paraphrased.fillna(False).astype(bool)):
+            rows.append(("text", "rewritten by LLM" if v else "template", len(x), x.hit.mean()))
+    out = pd.DataFrame(rows, columns=["group", "value", "n", f"within_{k}m"])
+    out[f"within_{k}m"] = (100 * out[f"within_{k}m"]).round(1)
+    return out

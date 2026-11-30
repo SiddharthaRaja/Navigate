@@ -66,8 +66,7 @@ def setup(city="hyderabad", root=None, hf_repo=None, version=None):
         os.makedirs(p[k], exist_ok=True)
     if w == "kaggle":
         import_kaggle_inputs(p)
-    if not version:
-        import_trained(p)                    # the trained v2 adapters belong to the v2 benchmark only
+    import_trained(p)                        # trained/<city> for v2, trained/<city>_v3 for v3: never mixed
     hf_repo = hf_repo or os.environ.get("HF_DATA_REPO")
     if w != "colab" and hf_repo and not os.listdir(p["bench"]):
         from huggingface_hub import snapshot_download
@@ -76,11 +75,12 @@ def setup(city="hyderabad", root=None, hf_repo=None, version=None):
 
 
 def import_trained(p):
-    """Small trained models kept in the repo (trained/<city>/<run>/: a LoRA adapter plus its validation predictions)
-    are copied into the runs folder when that run is missing there, so a later notebook (GRPO, predict-only runs)
-    finds them without attaching anything. Never overwrites a run that is already in place."""
+    """Small trained models kept in the repo (trained/<city>/<run>/ for v2, trained/<city>_v3/<run>/ for v3: a LoRA
+    adapter plus its validation predictions) are copied into the runs folder when that run is missing there, so a later
+    notebook (GRPO, predict-only runs) finds them without attaching anything. Never overwrites a run already in place."""
     import shutil
-    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "trained", p["city"])
+    sub = p["city"] + ("" if p.get("version", "v2") == "v2" else f"_{p['version']}")
+    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "trained", sub)
     if not os.path.isdir(src):
         return
     for run in sorted(os.listdir(src)):
@@ -138,9 +138,10 @@ def push_to_hub(paths, repo, folders=("bench", "gazetteer"), private=True):
         print("uploaded", src)
 
 
-def pack_outputs(paths, name, files, skip=(".pt", ".safetensors", ".bin")):
+def pack_outputs(paths, name, files, skip=(".pt", ".safetensors", ".bin"), max_weight_mb=25):
     """Zip one notebook's new output files into <data>/share/<name>.zip, so they can be downloaded and
-    shared in one go. `files` may hold files or folders; missing ones are skipped. Model weights are left out."""
+    shared in one go. `files` may hold files or folders; missing ones are skipped. Model weights are left out unless
+    they are small (LoRA adapters are about 9 MB), so a trained adapter comes back with its predictions."""
     import zipfile
     share = f"{paths['root']}/share"
     os.makedirs(share, exist_ok=True)
@@ -150,7 +151,7 @@ def pack_outputs(paths, name, files, skip=(".pt", ".safetensors", ".bin")):
         for f in files:
             todo = [f] if os.path.isfile(f) else [os.path.join(d, x) for d, _, xs in os.walk(f) for x in xs] if os.path.isdir(f) else []
             for x in todo:
-                if x.endswith(skip):
+                if x.endswith(skip) and os.path.getsize(x) > max_weight_mb * 1e6:
                     continue
                 arc = os.path.relpath(x, paths["root"]) if x.startswith(paths["root"]) else os.path.join("repo", os.path.basename(x))
                 z.write(x, arc)
