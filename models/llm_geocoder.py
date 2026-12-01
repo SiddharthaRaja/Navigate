@@ -16,6 +16,7 @@ Training is supervised fine-tuning with LoRA adapters (only ~1% of the weights c
 The reinforcement-learning stage (GRPO with a distance reward) comes after this and is a separate notebook.
 """
 import re
+import os
 import time
 
 import numpy as np
@@ -154,12 +155,16 @@ def _answer_loss(model, x, mask, y):
 
 
 def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_size=16, lr=2e-4, max_len=160, log_every=100, seed=7,
-              micro_batch=8):
+              micro_batch=8, ckpt_dir=None, ckpt_every=1000):
     """Supervised fine-tuning. context: optional list of retrieval strings, one per training row.
 
     Each batch of batch_size rows is run through the model in chunks of micro_batch rows and the gradients are
     added up, so results match one big batch but memory is that of the chunk. If a chunk still runs out of GPU
-    memory, the chunk size is halved and the batch retried, instead of the whole run crashing."""
+    memory, the chunk size is halved and the batch retried, instead of the whole run crashing.
+
+    ckpt_dir: if given, the trainable (LoRA) weights, optimizer, schedule and step are saved there every ckpt_every
+    steps, and a rerun with the same settings carries on from the last save (for Colab sessions that drop). The batch
+    order is fixed by the seed, so the resumed run sees exactly the batches it had not seen yet."""
     dev = device()
     prompts = [build_prompt(tok, t, fmt, c) for t, c in zip(train["text"], context or [None] * len(train))]
     gib = train["abstain"].to_numpy() if "abstain" in train else np.zeros(len(train), bool)
@@ -171,9 +176,20 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
     scaler = torch.amp.GradScaler(enabled=dev.type == "cuda")
     micro = max(1, min(micro_batch, batch_size))
     step, run, t0 = 0, 0.0, time.time()
+    start = 0
+    state_file = os.path.join(ckpt_dir, "sft_state.pt") if ckpt_dir else None
+    if state_file and os.path.exists(state_file):
+        st = torch.load(state_file, map_location=dev, weights_only=False)
+        model.load_state_dict(st["weights"], strict=False)
+        opt.load_state_dict(st["opt"]); sched.load_state_dict(st["sched"]); scaler.load_state_dict(st["scaler"])
+        start = st["step"]
+        print(f"resuming from step {start}/{steps} (saved in {ckpt_dir})")
     model.train()
     for ep in range(epochs):
         for idx in batches(len(prompts), batch_size, shuffle=True, seed=seed + ep):
+            if step < start:
+                step += 1
+                continue
             x, mask, y = _encode_batch(tok, [prompts[i] for i in idx], [answers[i] for i in idx], max_len)
             n_tok = max(1, int((y[:, 1:] != -100).sum()))
             while True:
@@ -209,6 +225,12 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
             if step % log_every == 0:
                 print(f"epoch {ep + 1} step {step}/{steps} loss {run / log_every:.3f} ({time.time() - t0:.0f}s)")
                 run = 0.0
+            if state_file and step % ckpt_every == 0 and step < steps:
+                os.makedirs(ckpt_dir, exist_ok=True)
+                weights = {n: p.detach().cpu() for n, p in model.named_parameters() if p.requires_grad}
+                torch.save({"weights": weights, "opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
+                            "step": step}, state_file + ".tmp")
+                os.replace(state_file + ".tmp", state_file)          # a save cut off half-way never replaces a good one
     return model
 
 
