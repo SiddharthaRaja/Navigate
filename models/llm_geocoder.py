@@ -42,6 +42,12 @@ def encode_target(lat, lon, fmt="digipin"):
     return f"{lat:.5f}, {lon:.5f}"
 
 
+def answer_tokens(fmt):
+    """Tokens to allow for one answer. Qwen writes every digit as its own token, so "17.30410, 78.46870" is 18 tokens
+    (+1 end); 16 cut the longitude to 3 decimals (about 100 m). DIGIPIN "422-5M7-FPFM" and geohash fit in 16."""
+    return 24 if fmt == "coords" else 16
+
+
 def decode_target(text, fmt="digipin"):
     """Model output -> (lat, lon), or None if it is not a usable code. A valid prefix still gives a (coarser) point."""
     text = (text or "").strip().split("\n")[0]
@@ -235,7 +241,7 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
 
 
 @torch.no_grad()
-def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=160, max_new_tokens=16, samples=0, temperature=0.7,
+def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=160, max_new_tokens=None, samples=0, temperature=0.7,
             keep_samples=False, vote_radius_m=300):
     """Greedy decoding. Returns DataFrame id, lat, lon, raw (the text the model wrote), latency_ms.
 
@@ -245,6 +251,7 @@ def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=
                   to all the others, i.e. where most answers cluster
       vote_share  share of all answers within vote_radius_m of the vote answer
     keep_samples=True also keeps the sampled texts (column sample_raw), e.g. to pick the best one for training."""
+    max_new_tokens = max_new_tokens or answer_tokens(fmt)
     dev = device()
     model.eval()
     tok.padding_side = "left"                                   # generation needs the prompt flush against the answer

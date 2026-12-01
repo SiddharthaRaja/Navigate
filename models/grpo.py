@@ -114,11 +114,12 @@ def load_merged(base_name, sft_adapter, lora_r=16, lora_alpha=32, targets=("q_pr
 
 
 def grpo_config(out_dir, max_steps=600, prompts_per_step=8, num_generations=8, lr=1e-5, beta=0.04, temperature=0.9,
-                max_completion_length=16, save_steps=100, fp16=None, **extra):
+                max_completion_length=None, save_steps=100, fp16=None, fmt="digipin", **extra):
     """GRPOConfig with Mirage's settings pinned. Keys this TRL version does not know are dropped (and printed)."""
     import torch
     from trl import GRPOConfig
     fp16 = torch.cuda.is_available() if fp16 is None else fp16
+    max_completion_length = max_completion_length or lg.answer_tokens(fmt)   # coordinates need 24 (18 digit tokens + end)
     want = dict(output_dir=out_dir, learning_rate=lr, beta=beta, num_generations=num_generations, temperature=temperature,
                 max_completion_length=max_completion_length, per_device_train_batch_size=num_generations,
                 gradient_accumulation_steps=prompts_per_step, max_steps=max_steps, loss_type="dapo", scale_rewards="group",
