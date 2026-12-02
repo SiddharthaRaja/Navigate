@@ -98,3 +98,21 @@ def make_all(train, others, gazetteer_geocoder, pins, cold_frac=0.35, k_places=6
     c = pd.concat(cov)
     table = c.groupby("set")["d"].agg(**{f"good hint <={t} m": (lambda x, t=t: (x <= t).mean()) for t in (100, 500)}).round(3)
     return out["train"], {k: out[k] for k in others}, table
+
+
+def make_all_cached(path, train, others, gazetteer_geocoder, pins, **kw):
+    """make_all, saved to `path` (a pickle on Drive) and reloaded on a rerun, so a Colab disconnect does not cost
+    another half hour of hint building. Delete the file if the inputs change."""
+    import os
+    import pickle
+    if os.path.exists(path):
+        with open(path, "rb") as f:
+            out = pickle.load(f)
+        print("hints loaded from", path)
+        return out
+    out = make_all(train, others, gazetteer_geocoder, pins, **kw)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "wb") as f:
+        pickle.dump(out, f)
+    os.replace(path + ".tmp", path)
+    return out

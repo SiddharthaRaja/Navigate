@@ -298,3 +298,20 @@ def predict(model, tok, df, fmt="digipin", context=None, batch_size=64, max_len=
         if keep_samples:
             out["sample_raw"] = sampled
     return out
+
+
+def predict_resumable(model, tok, df, folder, chunk=2000, context=None, **kw):
+    """predict() in chunks of `chunk` rows, each saved to `folder` (on Drive) as it finishes; a rerun skips the
+    chunks already saved. For long prediction runs on Colab, where a dropped session used to lose everything."""
+    import os
+    import pandas as pd
+    os.makedirs(folder, exist_ok=True)
+    parts = []
+    for a in range(0, len(df), chunk):
+        f = os.path.join(folder, f"part_{a // chunk:04d}.parquet")
+        if not os.path.exists(f):
+            ctx = None if context is None else list(context[a:a + chunk])
+            predict(model, tok, df.iloc[a:a + chunk].reset_index(drop=True), context=ctx, **kw).to_parquet(f, index=False)
+            print(f"  rows {a:,}-{min(a + chunk, len(df)):,} of {len(df):,} saved")
+        parts.append(pd.read_parquet(f))
+    return pd.concat(parts, ignore_index=True)

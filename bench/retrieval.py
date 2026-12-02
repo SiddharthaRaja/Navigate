@@ -7,6 +7,7 @@ Two rules keep this honest:
   * a training address never retrieves itself or another text written for the same building, and
   * `cold_mask` rows (training only) also skip every training address in the same H3 resolution-7 cell as the
     query, which is exactly what a cold test area looks like: the model has seen nothing within that cell.
+    Made-up addresses from public map places (source 'gazetteer') are kept even then: a new area is on the map.
     Training on a share of such rows teaches the model when *not* to trust the neighbours.
 """
 import numpy as np
@@ -36,6 +37,9 @@ class SimilarAddresses:
         self.ll = train[["lat", "lon"]].to_numpy(float)
         self.bid = train["building_id"].to_numpy() if "building_id" in train else np.arange(len(train))
         self.cell = _h3_7(self.ll[:, 0], self.ll[:, 1])
+        # made-up addresses from public map places: a new area has those too (the map covers it), so the
+        # simulated-cold mask must not hide them
+        self.is_map = (train["source"] == "gazetteer").to_numpy() if "source" in train else np.zeros(len(train), bool)
         return self
 
     def query(self, df, k=3, top=60, same_building=None, cold_mask=None, chunk=512):
@@ -63,7 +67,7 @@ class SimilarAddresses:
                 if same_building is not None:
                     keep &= self.bid[idx] != same_building[i]
                 if cold_mask is not None and cold_mask[i]:
-                    keep &= self.cell[idx] != qcell[i]
+                    keep &= (self.cell[idx] != qcell[i]) | self.is_map[idx]
                 idx, val = idx[keep][:k], val[keep][:k]
                 out.append([(self.text[j], float(v), float(self.ll[j, 0]), float(self.ll[j, 1])) for j, v in zip(idx, val)])
         return out

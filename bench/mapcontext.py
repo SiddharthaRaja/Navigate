@@ -57,7 +57,8 @@ PREFIX = ["", "", "near ", "opp ", "opposite ", "beside ", "behind ", "next to "
 
 
 def gazetteer_addresses(gaz, pins=None, per_kind=None, jitter_m=40, seed=7):
-    """Made-up training addresses pointing at public places. per_kind: copies per place by kind."""
+    """Made-up training addresses pointing at public places. per_kind: copies per place by kind.
+    Columns: text, lat, lon, kind, place (same for every copy of one place), id, source ('gazetteer'), abstain."""
     rng = np.random.default_rng(seed)
     per_kind = per_kind or {"landmark": 2, "area": 2, "street": 1}
     areas = gaz[gaz["kind"].isin(["locality", "suburb"])].reset_index(drop=True)
@@ -66,11 +67,12 @@ def gazetteer_addresses(gaz, pins=None, per_kind=None, jitter_m=40, seed=7):
     if pins is not None and len(pins):
         tpin = _tree(pins["lat"], pins["lon"])
         pin_code = pins.index.astype(str).to_numpy()
-    rows, lat_list, lon_list, kind_list = [], [], [], []
+    rows, lat_list, lon_list, kind_list, place_list = [], [], [], [], []
     for kind, n in per_kind.items():
         g = gaz[gaz["kind"] == kind].reset_index(drop=True)
         if not len(g) or not n:
             continue
+        g["place"] = [f"{kind}:{i}" for i in range(len(g))]
         g = g.loc[g.index.repeat(n)].reset_index(drop=True)
         q = np.radians(g[["lat", "lon"]].to_numpy(float))
         _, j = ta.query(q, k=1)
@@ -96,9 +98,20 @@ def gazetteer_addresses(gaz, pins=None, per_kind=None, jitter_m=40, seed=7):
         lat_all = g["lat"].to_numpy(float)
         rows_lat = lat_all + rng.normal(0, jitter_m / 111_320, len(g))
         rows_lon = g["lon"].to_numpy(float) + rng.normal(0, jitter_m / (111_320 * np.cos(np.radians(lat_all))), len(g))
-        lat_list.append(rows_lat); lon_list.append(rows_lon); kind_list += [kind] * len(g)
-    out = pd.DataFrame({"text": rows, "lat": np.concatenate(lat_list), "lon": np.concatenate(lon_list), "kind": kind_list})
+        lat_list.append(rows_lat); lon_list.append(rows_lon); kind_list += [kind] * len(g); place_list += list(g["place"])
+    out = pd.DataFrame({"text": rows, "lat": np.concatenate(lat_list), "lon": np.concatenate(lon_list), "kind": kind_list,
+                        "place": place_list})          # copies of one place share `place` (so they never retrieve each other)
     out["id"] = [f"gaz{i}" for i in range(len(out))]
     out["source"] = "gazetteer"
     out["abstain"] = False
+    return out
+
+
+def as_training_rows(extra):
+    """Map-place addresses in the shape of benchmark training rows, for model C's training set and its
+    similar-address memory: a negative building id per place, so copies of one place never retrieve each other."""
+    codes = pd.factorize(extra["place"])[0]
+    out = extra[["id", "text", "lat", "lon", "source", "abstain"]].copy()
+    out["building_id"] = -(codes + 2)               # -1 is taken by gibberish rows (llm_geocoder.add_gibberish)
+    out["split"] = "train"
     return out
