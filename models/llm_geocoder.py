@@ -160,8 +160,11 @@ def _answer_loss(model, x, mask, y):
     return torch.nn.functional.cross_entropy(logits, tgt[keep], reduction="sum"), int(keep.sum())
 
 
+LAST_RUN = {"finished": True, "step": 0, "steps": 0}     # what the last train_sft call did (see max_seconds)
+
+
 def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_size=16, lr=2e-4, max_len=160, log_every=100, seed=7,
-              micro_batch=8, ckpt_dir=None, ckpt_every=1000):
+              micro_batch=8, ckpt_dir=None, ckpt_every=1000, max_seconds=None):
     """Supervised fine-tuning. context: optional list of retrieval strings, one per training row.
 
     Each batch of batch_size rows is run through the model in chunks of micro_batch rows and the gradients are
@@ -170,7 +173,10 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
 
     ckpt_dir: if given, the trainable (LoRA) weights, optimizer, schedule and step are saved there every ckpt_every
     steps, and a rerun with the same settings carries on from the last save (for Colab sessions that drop). The batch
-    order is fixed by the seed, so the resumed run sees exactly the batches it had not seen yet."""
+    order is fixed by the seed, so the resumed run sees exactly the batches it had not seen yet.
+
+    max_seconds: stop early when this much time has passed in this call (for 12-hour Kaggle sessions). The state is
+    saved to ckpt_dir first, LAST_RUN["finished"] is set to False, and a later call with the same settings resumes."""
     dev = device()
     prompts = [build_prompt(tok, t, fmt, c) for t, c in zip(train["text"], context or [None] * len(train))]
     gib = train["abstain"].to_numpy() if "abstain" in train else np.zeros(len(train), bool)
@@ -231,12 +237,18 @@ def train_sft(model, tok, train, fmt="digipin", context=None, epochs=2, batch_si
             if step % log_every == 0:
                 print(f"epoch {ep + 1} step {step}/{steps} loss {run / log_every:.3f} ({time.time() - t0:.0f}s)")
                 run = 0.0
-            if state_file and step % ckpt_every == 0 and step < steps:
+            out_of_time = max_seconds is not None and time.time() - t0 > max_seconds and step < steps
+            if state_file and ((step % ckpt_every == 0 and step < steps) or out_of_time):
                 os.makedirs(ckpt_dir, exist_ok=True)
                 weights = {n: p.detach().cpu() for n, p in model.named_parameters() if p.requires_grad}
                 torch.save({"weights": weights, "opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
                             "step": step}, state_file + ".tmp")
                 os.replace(state_file + ".tmp", state_file)          # a save cut off half-way never replaces a good one
+            if out_of_time:
+                print(f"time budget used up at step {step}/{steps}: state saved in {ckpt_dir}; run again to carry on")
+                LAST_RUN.update(finished=False, step=step, steps=steps)
+                return model
+    LAST_RUN.update(finished=True, step=step, steps=steps)
     return model
 
 

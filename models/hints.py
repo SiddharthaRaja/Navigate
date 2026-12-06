@@ -64,13 +64,18 @@ def coverage_report(df, best_dist, by="split"):
     return d.groupby(by)["d"].agg(**{f"hint<={t}m": (lambda x, t=t: (x <= t).mean()) for t in (100, 500, 1000)}).round(3)
 
 
-def make_all(train, others, gazetteer_geocoder, pins, cold_frac=0.35, k_places=6, k_similar=3, seed=7, log=print, fit_on=None):
+def make_all(train, others, gazetteer_geocoder, pins, cold_frac=0.35, k_places=6, k_similar=3, seed=7, log=print, fit_on=None,
+             drop_places_frac=0.0, memory=None):
     """Hint strings for the training rows and for each frame in `others` (dict name -> DataFrame).
 
     Training rows never see their own building; `cold_frac` of them also lose every neighbour in their own H3-7
     cell (simulated cold area). Other frames retrieve from the whole training set, as at test time.
     `fit_on`: a larger training frame to retrieve neighbours from (default: `train` itself). Used by GRPO, which
     builds hints for a few thousand rows but must retrieve from the same memory the SFT model saw.
+    `drop_places_frac`: share of training rows (not other frames) shown without their "Known places" line, so the model
+    practises answering from the pincode, the colony name and similar addresses when the place lookup finds nothing.
+    `memory`: a frame used as the similar-address memory for the other frames (val, test) only, e.g. every training
+    address plus map-place addresses; training rows still retrieve from `fit_on`/`train`.
     Returns (train_hints, {name: hints}, coverage table)."""
     import time
     import numpy as np
@@ -83,12 +88,19 @@ def make_all(train, others, gazetteer_geocoder, pins, cold_frac=0.35, k_places=6
     sa = SimilarAddresses().fit(pool[pool_real])                  # gibberish rows are never retrieved as neighbours
     rng = np.random.default_rng(seed)
     cold = (rng.random(len(train)) < cold_frac) & real
+    drop = (rng.random(len(train)) < drop_places_frac) & real
+    sa_other = sa
+    if memory is not None:
+        mem_real = ~memory["abstain"].to_numpy() if "abstain" in memory else np.ones(len(memory), bool)
+        sa_other = SimilarAddresses().fit(memory[mem_real])
     frames = {"train": (train, dict(same_building=train["building_id"].to_numpy(), cold_mask=cold))}
     frames.update({k: (v, {}) for k, v in others.items()})
     out, cov = {}, []
     for name, (df, kw) in frames.items():
         places = gazetteer_geocoder.lookup(df, k=k_places)
-        sims = sa.query(df, k=k_similar, **kw)
+        if name == "train" and drop.any():
+            places = [[] if d else p for p, d in zip(places, drop)]
+        sims = (sa if name == "train" else sa_other).query(df, k=k_similar, **kw)
         out[name] = build_context(df, places, sims, pins, k_places)
         if {"lat", "lon"} <= set(df.columns):
             d = best_hint_distance(df, places, sims)

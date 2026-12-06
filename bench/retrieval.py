@@ -73,6 +73,25 @@ class SimilarAddresses:
         return out
 
 
+def add_memory(sa, extra):
+    """A copy of a fitted SimilarAddresses with `extra` rows (text, lat, lon, building_id) added to its memory, using
+    the same letter-chunk vocabulary, so similarity scores stay comparable. Used to simulate delivered addresses in a
+    new area becoming memory with no refit and no retraining (notebook 29)."""
+    import copy
+    import scipy.sparse as sp
+    s = copy.copy(sa)
+    Xe = sa.vec.transform(extra["text"].fillna("")).tocsr()
+    s.text = np.concatenate([sa.text, extra["text"].fillna("").to_numpy()])
+    s.X = sp.vstack([sa.X, Xe]).tocsr()
+    s.XT = s.X.T.tocsr()
+    ll = extra[["lat", "lon"]].to_numpy(float)
+    s.ll = np.vstack([sa.ll, ll])
+    s.bid = np.concatenate([sa.bid, extra["building_id"].to_numpy() if "building_id" in extra else np.full(len(extra), -1)])
+    s.cell = np.concatenate([sa.cell, _h3_7(ll[:, 0], ll[:, 1])])
+    s.is_map = np.concatenate([sa.is_map, np.zeros(len(extra), bool)])
+    return s
+
+
 def best_hint_distance(df, place_hits=None, similar_hits=None):
     """Distance from the true location to the closest hint of either kind (inf when there is none).
     Used to check, before any GPU time, how often the prompt even contains a usable hint."""

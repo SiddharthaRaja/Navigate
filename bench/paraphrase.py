@@ -95,3 +95,52 @@ def clean_output(s):
     s = (s or "").strip().split("\n")[0]
     s = re.sub(r"^(rewritten|address|output)\s*[:\-]\s*", "", s, flags=re.I).strip().strip('"').strip("'").strip()
     return s
+
+
+# ------------------------------------------------------------------ v5: rewrite in the style of real addresses
+# The 6 Dec realism check: a simple letter-chunk classifier tells generated training text from real text with
+# AUC 0.994; only 4% of generated rows pass as real, and the v3 LLM rewrites (styles above) look no more real (mean
+# P(real) 0.115 vs 0.102). So v5 shows the model real addresses as examples of the style to copy, instead of describing
+# a style in words. Facts are still checked by keep(); the examples are training addresses only.
+REAL_SYSTEM = ("You rewrite Indian addresses so they look like the real addresses in the examples: the same kind of "
+               "order, punctuation, casing, abbreviations and labels (Plot No, H.No, D.No, Shop No, Flat, Floor, Opp, "
+               "Road No, X Roads...). Keep every fact exactly: all numbers, every place name, and the meaning of "
+               "position words (near / opposite / behind / beside / inside / lane next to). Do not add any place, number "
+               "or detail that is not in the input. Do not explain. Output the rewritten address on one line.")
+
+CUSTOMER_STYLES = ["as you would type it into a food delivery app on your phone",
+                   "as you would send it on WhatsApp to a courier rider",
+                   "as printed on a shop's visiting card or listing"]
+
+
+def build_prompt_real(text, examples, style=None):
+    """Few-shot prompt: real addresses as the style guide, then the address to rewrite."""
+    ex = "\n".join(f"- {e}" for e in examples)
+    how = f" Write it {style}." if style else ""
+    return [{"role": "system", "content": REAL_SYSTEM},
+            {"role": "user", "content": f"Real addresses from Hyderabad:\n{ex}\n\nRewrite this address in the same style.{how}\n"
+                                        f"Address: {text}\nRewritten:"}]
+
+
+def apply_rewrites(df, done, seed=0, ops=("abbrev", "typo", "merge", "junk", "instructions")):
+    """Put kept rewrites (done: id, rewrite, ok) into df.text, keeping the old text in text_template. The string-level
+    noise the row had (typos and so on) is applied again on top, since an LLM tends to tidy it away, so noise labels stay
+    true. Same rule as notebook 07b."""
+    import numpy as np
+    from . import noise as nz
+    df = df.copy()
+    if "text_template" not in df:
+        df["text_template"] = df["text"]
+    if "paraphrased" not in df:
+        df["paraphrased"] = False
+    good = done[done["ok"]].drop_duplicates("id").set_index("id")["rewrite"]
+    rng = np.random.default_rng(seed)
+    hit = df.index[df["id"].isin(good.index)]
+    for i in hit:
+        s = good[df.at[i, "id"]]
+        for op in ops:
+            if op in str(df.at[i, "noise_ops"]).split(","):
+                s = nz.STRING_OPS[op](s, rng)
+        df.at[i, "text"] = s
+        df.at[i, "paraphrased"] = True
+    return df
