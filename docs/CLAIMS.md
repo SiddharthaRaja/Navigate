@@ -1,17 +1,21 @@
-# What Navigate can and can't claim (7 Dec 2026)
+# What Navigate can and can't claim (updated 8 Dec 2026)
 
 Written after an outside review. Every number here can be regenerated from this repo (see the end), and every test
 number carries a 95% range from resampling whole 5 km² areas (`bench/ci.py`).
 
-## The headline: model C alone
-Model C = Qwen2.5-0.5B + LoRA, writing coordinates, with hints from the lookup (150-name shortlist, 10 places), the
-pincode centre and 3 similar addresses from a memory of 300k training + 132,772 map-place addresses
-(`llm_sft_v4c_gaz_sl150_k10`). Its settings were chosen on validation (notebooks 24 and 27b) before test was scored.
+## The headline: model C alone (`llm_sft_v5r`, chosen on validation 8 Dec)
+Model C = Qwen2.5-0.5B + LoRA (attention, rank 16), writing coordinates. Hints: lookup v3 (`bench/lookup3.py`, 10 places),
+the pincode centre and 3 similar addresses from a memory of every training address + 132,772 map-place addresses.
+Trained on 200k addresses + 40k map-place rows, half of them practising a new area, real addresses ×3, and 48k
+generated rows rewritten in real style by a 7B model (notebooks 30 and 31). Chosen among v5a / v5b / v5r on validation.
 
 | v3 test, within 500 m | Familiar | New areas | Relations | Real |
 |---|---|---|---|---|
-| Model C | 89.6 (88.1–91.0) | 75.8 (71.6–78.7) | 87.9 (86.1–89.9) | 59.0 (49.4–67.3) |
-| Within 100 m | 32.3 | 20.5 | 53.3 | 20.6 |
+| Model C (v5r) | 91.8 (90.4–93.1) | 80.5 (75.3–83.9) | 91.8 (90.3–93.5) | 60.2 (53.0–66.4) |
+| vs previous model C (7 Dec) | +2.2 (+1.4 to +3.0) | +4.6 (+3.2 to +5.9) | +3.9 (+2.6 to +5.3) | +1.1 (−2.7 to +4.6) |
+| Within 100 m | 34.8 | 23.3 | 56.8 | 22.0 |
+
+Previous model C (`llm_sft_v4c_gaz_sl150_k10`, 7 Dec): 89.6 (88.1–91.0) / 75.8 (71.6–78.7) / 87.9 (86.1–89.9) / 59.0 (49.4–67.3).
 
 The first three slices are generated text built from the same public map the hints come from (see "Limits"). They are
 diagnostics, not real-world accuracy. The real slice is business listings from Overture and OpenStreetMap, not
@@ -29,13 +33,18 @@ customer-typed delivery addresses. **The real-world number is the private gold s
 - **GRPO, honestly:** it added 14.5 points on real addresses (v2) and 13.7 (v3) to a model writing DIGIPIN codes, and a
   best-of-8 control showed that was real learning. Once the output was plain coordinates, GRPO added nothing (within half
   a point). RL was making up for a hard output format.
-- **Lookup v3** raises validation new-area addresses with a right place hint from 74.4% to 84.7% (CPU; its effect on
-  model C is measured in notebook 29).
+- **Better retrieval moved model C more than anything else.** On validation: lookup v3 alone +3.1 in new areas (+1.7 to
+  +4.4); every training address in the memory +4.2 on real (+1.4 to +7.0); retraining with the new hints +1.3 more in
+  new areas (+0.2 to +2.2); real-style rewrites +2.7 on real vs the same recipe without them (+0.4 to +4.8).
+- **A bigger model doesn't know the city.** Qwen2.5 0.5B to 7B, asked for the coordinates of ~400 colonies: median
+  errors 11–14 km, 0.5% within 1 km for the 7B. New-area knowledge has to come from retrieval, not model size.
+- **What didn't help (validation, within noise):** harder practice + real ×3 (v5b vs v5a); the delivery memory is real
+  but small (+1.1 after 25 delivered addresses per new area, +0.1 to +2.3), far below my 7 Dec CPU projection of ~+9.
 
 ## Claims we don't make
 - "Beats Ola by 40+ points": true only on our own generated text, which Ola was never tuned for. Not a claim.
-- "Ties Ola on real addresses": on Ola's 300 real rows, model C is −3.3 points (−16.8 to +13.0). **Not shown to be
-  different.** At 100 m Ola is clearly ahead (41.0% vs 23.7%).
+- "Ties Ola on real addresses": on Ola's 300 real rows, model C (v5r) scores 63.7 vs Ola's 63.7, difference 0.0 (−12.3
+  to +15.2). **Not shown to be different.** At 100 m Ola is clearly ahead (41.0% vs 24.0%).
 - "Reproduced Flipkart / Amazon / ReaGeo": the models are *inspired by* those papers, at small scale on public data.
   Our numbers can't separate "different data" from "different implementation".
 - "Relations work": the relation slice tests relation words as our generator labelled them from map geometry. Real
