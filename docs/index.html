@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Navigate: where geocoders miss in Hyderabad</title>
+<title>Navigate: geocoding messy Hyderabad addresses</title>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -102,6 +102,55 @@ td.best { font-weight: 700; }
 .view-board .board { display: block; }
 .empty { padding: 30px 0; color: var(--ink-soft); }
 
+
+/* story view: the project in one scroll */
+.story { grid-column: 1 / -1; overflow: auto; display: none; background: var(--panel); }
+.view-story .side, .view-story .stage { display: none; }
+.view-story .story { display: block; }
+.story .wrap { max-width: 1020px; margin: 0 auto; padding: 26px 22px 60px; }
+.story h2 { font-size: 26px; font-stretch: 82%; font-weight: 700; margin: 38px 0 6px; letter-spacing: -0.01em; }
+.story h2:first-child { margin-top: 0; }
+.story h3 { font-size: 16px; margin: 18px 0 4px; }
+.story p { max-width: 72ch; margin: 0 0 10px; }
+.story .lede { font-size: 19px; line-height: 1.45; max-width: 64ch; }
+.story .muted { color: var(--ink-soft); font-size: 13.5px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); margin: 18px 0 8px; }
+.kpis div { padding: 12px 12px 12px 0; }
+.kpis b { display: block; font-size: 38px; font-stretch: 74%; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.kpis span { font-size: 13px; color: var(--ink-soft); display: block; margin-top: 4px; }
+.callout { border-left: 4px solid var(--hit); background: #e7efe9; padding: 12px 16px; margin: 14px 0; max-width: 80ch; }
+.bars2 { margin: 10px 0 6px; max-width: 760px; }
+.bars2 .r { display: grid; grid-template-columns: minmax(150px, 260px) 1fr 64px; gap: 10px; align-items: center; margin: 5px 0; font-size: 14px; }
+.bars2 .t { height: 16px; background: #e3e8e2; position: relative; }
+.bars2 .t i { position: absolute; inset: 0 auto 0 0; background: var(--ink); }
+.bars2 .r.hot .t i { background: var(--hit); }
+.bars2 .t s { position: absolute; top: -3px; bottom: -3px; border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); opacity: .55; }
+.bars2 .v { font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 10px 0; }
+.card { border: 1px solid var(--rule); background: #fff; padding: 12px 14px; }
+.card b { display: block; margin-bottom: 4px; }
+.card p { font-size: 13.5px; color: var(--ink-soft); margin: 0; }
+.tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 7px; border: 1px solid currentColor; margin-right: 6px; }
+.tag.ok { color: var(--hit); } .tag.no { color: var(--lost); } .tag.meh { color: var(--off); }
+.story table { margin: 8px 0 6px; }
+.story table td, .story table th { padding-right: 18px; white-space: normal; }
+.story table td:first-child { max-width: 46ch; }
+.story .cta { display: inline-block; margin: 12px 10px 0 0; padding: 8px 16px; border: 2px solid var(--ink); background: var(--ink); color: var(--panel); text-decoration: none; cursor: pointer; font-weight: 600; }
+.story .cta.alt { background: transparent; color: var(--ink); }
+.story ul { max-width: 76ch; padding-left: 1.2em; margin: 6px 0 10px; }
+.story li { margin: 4px 0; }
+@media (max-width: 820px) {
+  .kpis, .grid2, .grid3 { grid-template-columns: 1fr 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
+  .story .wrap { padding: 18px 14px 40px; }
+  .app.view-story { grid-template-rows: auto auto; height: auto; }
+  .app.view-story .story { grid-row: 2; overflow: visible; }
+  .kpis b { font-size: 30px; }
+  .bars2 .r { grid-template-columns: 1fr 1fr 52px; }
+  .story table { font-size: 13.5px; }
+}
+
 @media (max-width: 820px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto 52vh auto; height: auto; }
   header { flex-wrap: wrap; }
@@ -115,12 +164,13 @@ td.best { font-weight: 700; }
 </style>
 </head>
 <body>
-<div class="app" id="app">
+<div class="app view-story" id="app">
   <header>
     <h1>Navigate</h1>
-    <p>Where address geocoders miss in Hyderabad, one address at a time. <a href="https://github.com/SiddharthaRaja/Navigate">Code and benchmark</a></p>
+    <p>Turning messy Hyderabad addresses into points on the map, and measuring it honestly. <a href="https://github.com/SiddharthaRaja/Navigate">Code</a></p>
     <nav aria-label="View">
-      <button id="vMap" aria-pressed="true">Map</button>
+      <button id="vStory" aria-pressed="true">Story</button>
+      <button id="vMap" aria-pressed="false">Map</button>
       <button id="vBoard" aria-pressed="false">Leaderboard</button>
     </nav>
   </header>
@@ -162,6 +212,87 @@ td.best { font-weight: 700; }
     <div class="label" id="label"></div>
   </section>
 
+  <section class="story" id="story">
+   <div class="wrap">
+    <h2>Messy addresses, honest numbers</h2>
+    <p class="lede">Indian delivery addresses lean on landmarks ("opp SBI, behind the temple"), skip parts, mix languages and often carry the wrong pincode. Navigate is an open test bed and a small model for turning that text into a point on the map, starting with Hyderabad.</p>
+    <p class="muted">A student project (Si, BITS Pilani), built on public map data only. Every number below can be regenerated from the code.</p>
+
+    <div class="kpis">
+      <div><b>80.5%</b><span>of addresses in <strong>neighbourhoods the model never saw</strong> placed within 500 m (range 75.3–83.9)</span></div>
+      <div><b>91.8%</b><span>in familiar neighbourhoods (90.4–93.1)</span></div>
+      <div><b>60.2%</b><span>on real business addresses from Overture and OpenStreetMap (53.0–66.4)</span></div>
+      <div><b>0.5B</b><span>parameters: a small open LLM (Qwen2.5) that runs on one cheap GPU</span></div>
+    </div>
+    <p class="muted">Model C, v3 test set, within 500 m of the true building. Ranges are 95%, from resampling whole 5 km² areas, because addresses in one area succeed or fail together.</p>
+
+    <h2>The finding</h2>
+    <p>The hard case is a neighbourhood the model has never seen in training, which is what happens every time a company expands. When the model failed there, it was almost never because it couldn't read the address. It was because the right place never reached it.</p>
+    <div class="callout">Model C doesn't look addresses up from memory. A search step first finds <b>hints</b>: public map places named in the text, the pincode's centre, and similar addresses it has seen. The model then reads the address with those hints and writes coordinates. <b>When the right place is among the hints, it's about 90% right even in unseen neighbourhoods. When it isn't, it's 45% right.</b></div>
+    <div class="bars2">
+      <div class="r hot"><span>Right place among the hints</span><div class="t"><i style="width:89.6%"></i></div><span class="v">89.6%</span></div>
+      <div class="r"><span>No right hint</span><div class="t"><i style="width:45.1%"></i></div><span class="v">45.1%</span></div>
+    </div>
+    <p class="muted">Unseen neighbourhoods, the 7 Dec model, test. A third of addresses there arrived with no right hint, against a ninth in familiar areas: that gap explained almost all of the difference.</p>
+
+    <h3>So the work went into the search step, and it moved the model more than anything else</h3>
+    <table>
+      <tr><th>Change (validation, within 500 m)</th><th>Unseen areas</th><th>Real addresses</th></tr>
+      <tr><td>A better place lookup (forgives typos and short forms, picks the right copy of a common name)</td><td>+3.1</td><td>±0</td></tr>
+      <tr><td>Every training address in the model's memory, not just the ones it trained on</td><td>±0</td><td>+4.2</td></tr>
+      <tr><td>Retraining the model with the new hints</td><td>+1.3</td><td>±0</td></tr>
+      <tr><td>Training text rewritten to look like real addresses</td><td>±0</td><td>+2.7</td></tr>
+    </table>
+    <p class="muted">Each gain's range is above zero; "±0" means not shown to change. On the test set, unseen areas went from 75.8% to <b>80.5%</b> (+4.6, range +3.2 to +5.9).</p>
+
+    <h2>How it compares with Ola Maps, fairly</h2>
+    <div class="grid2">
+      <div>
+        <p>On the same 2,550 test addresses:</p>
+        <table>
+          <tr><th></th><th>Model C</th><th>Ola Maps</th></tr>
+          <tr><td>Real addresses, within 500 m</td><td>63.7%</td><td>63.7%</td></tr>
+          <tr><td>Real addresses, within 100 m</td><td>24.0%</td><td><b>41.0%</b></td></tr>
+          <tr><td>Generated addresses, within 500 m</td><td>80–92%</td><td>34–46%</td></tr>
+        </table>
+      </div>
+      <div>
+        <p><b>Real addresses: not shown to be different at 500 m</b> (difference 0.0, range −12.3 to +15.2 on 300 rows). <b>At the doorstep (100 m), Ola is clearly better</b>: it looks up exact business points; model C writes approximate coordinates.</p>
+        <p><b>The generated-text gap is a home-ground win</b>, not a result: that text comes from our own generator, which Ola never saw. It's shown only for completeness.</p>
+      </div>
+    </div>
+
+    <h2>What didn't work</h2>
+    <div class="grid3">
+      <div class="card"><b><span class="tag no">no</span>A bigger model</b><p>Asked for the coordinates of 400 colonies, Qwen 0.5B to 7B were off by 11–14 km. They don't know the city; the knowledge has to come from search.</p></div>
+      <div class="card"><b><span class="tag no">no</span>More map data</b><p>Adding every low-confidence place made hints worse (more wrong matches). A better search beat a bigger list.</p></div>
+      <div class="card"><b><span class="tag no">no</span>RL (GRPO) on coordinates</b><p>It added 13.7 points to a model writing DIGIPIN codes, and nothing once the output was plain coordinates: it was making up for a hard output format.</p></div>
+      <div class="card"><b><span class="tag meh">small</span>Learning from deliveries</b><p>Adding 25 delivered addresses per new area to the memory: +1.1 points. Real, but small, once the search was good.</p></div>
+      <div class="card"><b><span class="tag meh">small</span>A cheaper picker</b><p>A plain ranker that only picks one of the hints scores 2–5 points lower than model C, all ranges above zero. The LLM earns its place, modestly.</p></div>
+      <div class="card"><b><span class="tag no">no</span>Harder practice</b><p>More "unseen area" practice and 3× real addresses in training: no measurable change.</p></div>
+    </div>
+
+    <h2>How it was tested</h2>
+    <ul>
+      <li><b>Whole neighbourhoods held out.</b> Before any text was generated, 41 areas of about 5 km² (covering 11 kinds of area, from old city to village fringe) were locked out of training. Their addresses are the "unseen" test.</li>
+      <li><b>Four test sets:</b> familiar areas, unseen areas, landmark relations ("opp", "behind", "across the road"), and real addresses.</li>
+      <li><b>Choices on validation, test once.</b> Every look at the test set is logged with its reason (<a href="https://github.com/SiddharthaRaja/Navigate/blob/main/docs/TEST_LEDGER.md">test ledger</a>), including the earlier ones that weren't so careful.</li>
+      <li><b>What can and can't be claimed</b>, with every correction: <a href="https://github.com/SiddharthaRaja/Navigate/blob/main/docs/CLAIMS.md">CLAIMS.md</a>.</li>
+    </ul>
+
+    <h2>Limits, up front</h2>
+    <ul>
+      <li>Generated addresses come from the same public map the search uses. With the landmark on the map, model C scores 93.5%; with it hidden, 69.6%. Real addresses often name things on no map.</li>
+      <li>The "real" set is business listings from Overture and OpenStreetMap, not what customers type, and its true points are someone else's pins.</li>
+      <li>One city, Roman script, a static map snapshot. No address parser. The test set has been looked at many times.</li>
+      <li><b>Next:</b> a private set of door-pinned addresses typed the way customers type them, scored once, against Ola on the same rows.</li>
+    </ul>
+
+    <a class="cta" id="goMap">Explore every test address on the map</a><a class="cta alt" id="goBoard">See the leaderboard</a><a class="cta alt" href="https://github.com/SiddharthaRaja/Navigate">Code and notebooks</a>
+    <p class="muted" style="margin-top:22px">Map data © OpenStreetMap contributors (ODbL). Overture Maps places under their open licences. Ola Maps results are distances only: its points are never stored or shown.</p>
+   </div>
+  </section>
+
   <section class="board" id="board"></section>
 </div>
 
@@ -197,11 +328,12 @@ function start(data) {
   fill("fRel", [["", "any"], ...uniq("relation").map(v => [v, v.toLowerCase().replace(/_/g, " ")])]);
   fill("fNoise", [["", "any"], ...["clean", "light", "heavy", "real"].filter(v => R.noise_level.includes(v)).map(v => [v, v])]);
   fill("fGaz", [["", "any"], ...uniq("ref_in_gazetteer").map(v => [v, v.replace("landmark ", "")])]);
-  const pick = D.models.find(m => m.name === "router") || D.models.find(m => m.kind !== "reference" && !/centroid/.test(m.name)) || D.models[0];
+  const pick = D.models.find(m => m.name === "model C") || D.models.find(m => m.kind !== "reference" && !/centre|centroid/.test(m.name)) || D.models[0];
   $("model").value = state.model = pick.name;
   $("split").value = state.split = D.meta.splits.includes("test_warm") ? "test_warm" : D.meta.splits[0];
 
   map = L.map("map", { preferCanvas: true, zoomControl: true }).setView([17.42, 78.47], 11);
+  window.addEventListener("resize", () => map.invalidateSize());
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
   layer = L.layerGroup().addTo(map);
   overlay = L.layerGroup().addTo(map);
@@ -209,18 +341,24 @@ function start(data) {
   ["model", "split", "fStyle", "fRel", "fNoise", "fGaz"].forEach(id => $(id).addEventListener("change", () => { state.model = $("model").value; state.split = $("split").value; state.sel = null; draw(true); }));
   $("q").addEventListener("input", () => draw(false));
   $("flip").addEventListener("click", () => { state.asc = !state.asc; draw(false); });
-  $("vMap").addEventListener("click", () => view(false));
-  $("vBoard").addEventListener("click", () => view(true));
   draw(true);
 }
 
 function fill(id, opts) { $(id).innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(""); }
-function splitName(s) { return { test_warm: "Warm: unseen buildings, seen areas", test_cold: "Cold: areas never seen in training", test_rel: "Relations: fixed number per relation", test_real: "Real: addresses typed by mappers" }[s] || s; }
-function view(board) {
-  $("app").classList.toggle("view-board", board);
-  $("vMap").setAttribute("aria-pressed", !board); $("vBoard").setAttribute("aria-pressed", board);
-  if (board) drawBoard(); else map.invalidateSize();
+function splitName(s) { return { test_warm: "Familiar areas: new buildings in neighbourhoods seen in training", test_cold: "Unseen areas: whole neighbourhoods never seen in training", test_rel: "Relations: 'opp', 'behind', 'across the road'…", test_real: "Real: business addresses from Overture and OpenStreetMap" }[s] || s; }
+function view(v) {
+  const app = $("app");
+  app.classList.toggle("view-board", v === "board"); app.classList.toggle("view-story", v === "story");
+  $("vStory").setAttribute("aria-pressed", v === "story"); $("vMap").setAttribute("aria-pressed", v === "map"); $("vBoard").setAttribute("aria-pressed", v === "board");
+  if (v === "board" && D) drawBoard();
+  if (v === "map" && map) setTimeout(() => { map.invalidateSize(); if (!state.fitted) { state.fitted = true; draw(true); } }, 0);
+  window.scrollTo(0, 0);
 }
+$("vStory").addEventListener("click", () => view("story"));
+$("vMap").addEventListener("click", () => view("map"));
+$("vBoard").addEventListener("click", () => view("board"));
+$("goMap").addEventListener("click", () => view("map"));
+$("goBoard").addEventListener("click", () => view("board"));
 
 // ---------------------------------------------------------------- filtering
 function rowsNow(ignoreBucket) {
@@ -341,7 +479,7 @@ function drawBoard() {
     h += `<h2>${esc(state.model.replace(/_/g, " "))} by slice, ${esc(splitName(state.split).toLowerCase())}</h2><p>Each row is one kind of address. Slices with fewer than 30 addresses are left out.</p><table><tr><th>Slice</th><th>addresses</th><th>within 100 m</th><th>within 500 m</th><th>median miss</th></tr>` +
       sl.map(r => `<tr><td>${esc(r.slice.replace(/_/g, " "))}: ${esc(String(r.value).toLowerCase().replace(/_/g, " "))}</td><td>${r.n}</td><td>${pct(r["acc@100"])}</td><td>${pct(r["acc@500"])}</td><td>${r.p50 == null ? "–" : dist(r.p50)}</td></tr>`).join("") + "</table>";
   }
-  h += `<h2>How to read this</h2><p>Every test address has a known true building. A miss is the straight-line distance from a geocoder's answer to that building. An address with no answer counts as a miss in the "within" columns; the median and 90th percentile are over answered addresses only, so they are not marked best for a geocoder that answered fewer than half. "Oracle reference" is the distance from the building to the best place actually named in the text: it shows how much the text itself pins down. ${esc(D.meta.note || "")} Generated ${esc(D.meta.generated)}.</p>
+  h += `<h2>How to read this</h2><p>Ola Maps, Nominatim and Photon were run on 2,550 of the test addresses (the "addresses" column shows how many), so compare them with model C on the Story tab, where everyone is scored on the same rows. Every test address has a known true building. A miss is the straight-line distance from a geocoder's answer to that building. An address with no answer counts as a miss in the "within" columns; the median and 90th percentile are over answered addresses only, so they are not marked best for a geocoder that answered fewer than half. "Oracle reference" is the distance from the building to the best place actually named in the text: it shows how much the text itself pins down. ${esc(D.meta.note || "")} Generated ${esc(D.meta.generated)}.</p>
   <p>Map data and real address text: OpenStreetMap contributors (ODbL). Synthetic addresses are generated from that map; flat and house numbers in them are invented.</p>`;
   $("board").innerHTML = h;
 }
