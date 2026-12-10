@@ -15,6 +15,7 @@ Cleaning
   as aliases, since people write both
 - localities only where no gazetteer place has the same name (they fill gaps; they never move an OSM locality)
 - one point per name within 300 m (duplicates merged)
+- projects without a locality are dropped: they are area-wide listing pages named after the area (199 of 2,656)
 
 Output rows have the gazetteer's columns (name, kind, lat, lon) plus source and alias_of, so build_gazetteer's table
 can simply be extended. Kind is "area" for projects (the same kind as OSM complexes, same rank in the lookup) and
@@ -44,7 +45,9 @@ def squareyards_places(csv_path, max_spread_m=500):
     raw = raw[raw["lat"].between(BOX[0], BOX[1]) & raw["lng"].between(BOX[2], BOX[3]) & (raw["spread_m"] <= max_spread_m)]
     rows = []
     for r in raw.itertuples():
-        if r.type == "complex" and isinstance(r.name, str):
+        if r.type == "complex" and isinstance(r.name, str) and isinstance(r.locality, str):
+            # a "complex" with no locality is an area-wide listing page ("4 BHK villas in Adibatla"): its name is the
+            # area and its point is an average of listings; ranked as a complex it pushed out the right hint (10 Dec)
             short = _strip_locality(r.name, r.locality)
             rows.append((short, "area", r.lat, r.lng, r.locality, None))
             if short != r.name:
