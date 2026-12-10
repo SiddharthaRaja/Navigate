@@ -80,7 +80,7 @@ def rewrite_jobs(jobs, cache, engine, chunk=1024, seed=7, log=print, max_seconds
             for c in cs:
                 ok, why = ps.keep_persona(r.text_in, c, r.components, rel, ref, int(r.persona))
                 if ok:
-                    best = (True, "ok", ps.post_noise(ps.clean_output(c), int(r.persona), rng), c)
+                    best = (True, "ok", ps.post_noise(ps.tidy_rewrite(ps.clean_output(c)), int(r.persona), rng), c)
                     break
                 if best[1] == "no candidate":
                     best = (False, why, None, c)

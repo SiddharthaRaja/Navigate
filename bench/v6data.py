@@ -344,16 +344,20 @@ def drop_damaged(df, log=print):
 
 def apply_persona_rewrites(df, done, jobs=None):
     """Put kept persona rewrites (done: id, rewrite, ok, persona) into df.text; the text before is kept in
-    text_template. Persona rows are not given the template's typos again: the persona decides how messy they are.
+    text_before_persona (not text_template, which the v3 files already use for the pre-v3-rewrite template). Persona rows are not given the template's typos again: the persona decides how messy they are.
     jobs (v6_rewrite_jobs): if given, a rewrite is used only where the text it was made from equals the row's
     text_clean now (so a later fix to notebook 40 can never pair a row with a rewrite of different text)."""
     df = df.copy()
-    if "text_template" not in df:
-        df["text_template"] = df["text"]
+    df["text_before_persona"] = df["text"]
     if jobs is not None:
         same = jobs.merge(df[["id", "text_clean"]], on="id")
-        same = same.loc[same["text_in"] == same["text_clean"], "id"]
-        done = done[done["id"].isin(same)]
+        same = same.loc[same["text_in"] == same["text_clean"], ["id", "text_in"]]
+        done = done.merge(same, on="id")
+        from .personas import second_check
+        chk = [second_check(o, r) if k else (False, "", None) for o, r, k in zip(done["text_in"], done["rewrite"], done["ok"])]
+        n0 = int(done["ok"].sum())
+        done = done.assign(ok=[c[0] for c in chk], rewrite=[c[2] for c in chk])
+        print(f"second check: {n0 - int(done['ok'].sum()):,} of {n0:,} kept rewrites dropped (invented words or empty)")
     good = done[done["ok"]].drop_duplicates("id").set_index("id")["rewrite"]
     hit = df["id"].isin(good.index)
     df.loc[hit, "text"] = df.loc[hit, "id"].map(good)

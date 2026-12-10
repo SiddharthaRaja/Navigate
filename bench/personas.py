@@ -157,6 +157,8 @@ def keep_persona(original, rewrite, components, relation=None, ref_name=None, pe
             return False, f"relation changed to {fam}"
     if re.search(r"\b(phone|mob|mobile|call|contact|ph)\b\s*[:.]?\s*\d", rw, flags=re.I):
         return False, "phone added"
+    if new_words(original, tidy_rewrite(rw)):
+        return False, "invented words"
     return True, "ok"
 
 
@@ -174,3 +176,57 @@ def post_noise(text, persona, rng):
     elif rng.random() < p.get("upper", 0):
         text = text.upper()
     return re.sub(r"\s+", " ", text).strip()
+
+
+# ------------------------------------------------------------------ second check (added 10 Dec after shard 0)
+# Shard 0 showed two faults keep_persona let through: (1) words taken from the persona's own examples or made up
+# ("dammaiguda near kphb", "... zenith near metro", "near to bus stop"), 4-8% of kept rewrites: an invented place is a
+# wrong label, so these are rejected; (2) empty labels ("Landmark: ; City: ;", "SHOP NO, D.NO,"), 3%: these are removed.
+GLUE = {"near", "ke", "paas", "pass", "saamne", "samne", "peeche", "piche", "wali", "wala", "gali", "mein", "nazdeek",
+        "daggara", "eduruga", "pakkana", "venuka", "beside", "opposite", "behind", "backside", "lane", "road", "main",
+        "roads", "shop", "flat", "floor", "block", "house", "plot", "address", "landmark", "area", "city", "pincode",
+        "hyderabad", "telangana", "state", "district", "dist", "apts", "apartment", "apartments", "tower", "street",
+        "colony", "nagar", "next", "side", "close", "nearby", "from", "down", "towards", "front", "after", "before",
+        "left", "right", "ground", "upper", "office", "unit", "number", "door", "first", "second", "third", "fourth",
+        "fifth", "flats", "house", "secunderabad", "secbad", "cross", "junction", "circle", "bldg", "building", "phase",
+        "sector", "stage", "india", "near-by", "opp", "beside", "behind", "inside", "within", "upstairs", "above",
+        "below", "same", "this", "that", "with", "lane", "street", "nearer", "nearest", "ahead", "corner"}
+EMPTY_FIELD = re.compile(r"\s*;?\s*\b(?:landmark|area|city|pin|pincode)\s*:\s*(?=;|$)", re.I)
+BARE_LABEL = re.compile(r"\b(?:shop\s*no\.?|d\.?\s*no\.?|h\.?\s*no\.?|flat\s*no\.?)\s*,\s*", re.I)
+
+
+def tidy_rewrite(text):
+    """Remove empty labelled fields and labels with no number after them."""
+    t = EMPTY_FIELD.sub("", text)
+    t = BARE_LABEL.sub("", t)
+    t = re.sub(r"\s*;\s*;+", ";", t).strip(" ;,")
+    return re.sub(r"\s+", " ", t)
+
+
+def new_words(original, rewrite, min_sim=75):
+    """Words (4+ letters) in the rewrite that are not in the original, not a typo of an original word, and not a
+    glue word (or a typo of one). These are invented content: a place, a landmark, an example word, 'null'."""
+    ow = set(re.findall(r"[a-z]{4,}", original.lower()))
+    out = []
+    for w in set(re.findall(r"[a-z]{4,}", rewrite.lower())):
+        if w in ow or w in GLUE:
+            continue
+        if any(fuzz.ratio(w, x) >= min_sim for x in ow) or any(fuzz.ratio(w, g) >= min_sim for g in GLUE):
+            continue
+        if any(x in w for x in ow if len(x) >= 4) or any(w in x for x in ow):   # glued / split words ("AnutexShopping")
+            continue
+        out.append(w)
+    return out
+
+
+def second_check(original, rewrite):
+    """(ok, reason, tidied text) for a rewrite keep_persona accepted."""
+    if not isinstance(rewrite, str):
+        return False, "empty", None
+    t = tidy_rewrite(rewrite)
+    if len(t) < 6:
+        return False, "empty after tidy", None
+    nw = new_words(original, t)
+    if nw:
+        return False, "invented words: " + " ".join(sorted(nw)[:4]), None
+    return True, "ok", t
