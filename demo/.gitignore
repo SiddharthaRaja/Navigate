@@ -1,0 +1,5 @@
+# large data files: rebuilt by build/build_assets.py, uploaded to the Space by deploy.py, not kept in git
+assets/memory.parquet
+assets/gazetteer.parquet
+assets/adapter/
+__pycache__/

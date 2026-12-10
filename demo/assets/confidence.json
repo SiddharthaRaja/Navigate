@@ -1,0 +1,34 @@
+{
+ "about": "Confidence levels for model C v5r, from hint agreement (hints within 300 m of the answer, pincode centre not counted). Numbers are from the 600 real (business-listing) addresses in Navigate's validation set, the closest thing to typed addresses.",
+ "rule": {
+  "high": "4 or more hints agree",
+  "medium": "2 or 3 hints agree",
+  "low": "0 or 1 hint agrees"
+ },
+ "levels": {
+  "high": {
+   "n": 128,
+   "share": 0.213,
+   "within_500": 0.797,
+   "within_100": 0.305,
+   "median_m": 258,
+   "radius80_m": 500
+  },
+  "low": {
+   "n": 231,
+   "share": 0.385,
+   "within_500": 0.39,
+   "within_100": 0.1,
+   "median_m": 781,
+   "radius80_m": 2503
+  },
+  "medium": {
+   "n": 241,
+   "share": 0.402,
+   "within_500": 0.693,
+   "within_100": 0.29,
+   "median_m": 269,
+   "radius80_m": 794
+  }
+ }
+}
