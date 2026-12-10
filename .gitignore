@@ -16,3 +16,6 @@ __pycache__/
 agents/
 docs/PITCH_PLAYBOOK.md
 docs/OUTREACH_LOG.md
+out/
+scrape.py
+Claude outputs/
