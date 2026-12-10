@@ -192,7 +192,7 @@ GLUE = {"near", "ke", "paas", "pass", "saamne", "samne", "peeche", "piche", "wal
         "sector", "stage", "india", "near-by", "opp", "beside", "behind", "inside", "within", "upstairs", "above",
         "below", "same", "this", "that", "with", "lane", "street", "nearer", "nearest", "ahead", "corner"}
 EMPTY_FIELD = re.compile(r"\s*;?\s*\b(?:landmark|area|city|pin|pincode)\s*:\s*(?=;|$)", re.I)
-BARE_LABEL = re.compile(r"\b(?:shop\s*no\.?|d\.?\s*no\.?|h\.?\s*no\.?|flat\s*no\.?)\s*,\s*", re.I)
+BARE_LABEL = re.compile(r"\b(?:shop|d\.?|h\.?|flat|plot|unit|road|street|door|house)\s*no\.?\s*,\s*", re.I)
 
 
 def tidy_rewrite(text):
