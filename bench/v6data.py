@@ -77,6 +77,17 @@ def _replace_once(s, old, new):
     return s[:m.start()] + rep + s[m.end():]
 
 
+def _replace_last(s, old, new):
+    """Like _replace_once but on the LAST occurrence: the city field comes last, a landmark such as
+    "Nuclear Fuel Complex Hyderabad" earlier (bug found 10 Dec: 581 rows had the landmark renamed)."""
+    ms = list(re.finditer(rf"(?<![A-Za-z]){re.escape(old)}(?![A-Za-z])", s, flags=re.I))
+    if not ms:
+        return None
+    m = ms[-1]
+    rep = _replace_once(m.group(0), old, new)
+    return s[:m.start()] + rep + s[m.end():]
+
+
 def _prefix(s, token, nocomma):
     return f"{_match_case(token, s)}{' ' if nocomma else ', '}{s}"
 
@@ -248,7 +259,7 @@ def add_formats(df, real, seed=11, log=print):
             city = comp["city"]
             if p == "sec":
                 new = SEC_WORDS[int(rng.integers(len(SEC_WORDS)))]
-                t1, t2 = _replace_once(text, city, new), _replace_once(clean, city, new)
+                t1, t2 = _replace_last(text, city, new), _replace_last(clean, city, new)
                 if t1 is not None and t2 is not None and "secunderabad" not in clean.lower():
                     text, clean = t1, t2; comp["city"] = new; ops.append("sec"); n["sec"] += 1
             else:
@@ -311,12 +322,38 @@ def training_frame_v6(pool_ordered, map_rows, n_addr, n_map, real_copies=3, seed
     return pd.concat(parts, ignore_index=True)
 
 
-def apply_persona_rewrites(df, done):
+def drop_damaged(df, log=print):
+    """Generated rows where a place name containing the city word was changed by the Secunderabad / district step
+    (notebook 40 output of 10 Dec, before _replace_last): the name in the text no longer matches the map. Dropped."""
+    gen = (df["source"] == "synthetic").to_numpy()
+    hit = df["v6_ops"].fillna("").str.contains(r"\b(?:sec|rr|med)\b", regex=True).to_numpy() & gen
+    bad = np.zeros(len(df), bool)
+    clean, comps = df["text_clean"].to_numpy(object), df["components"].to_numpy(object)
+    for i in np.flatnonzero(hit):
+        comp = json.loads(comps[i])
+        low = str(clean[i]).lower()
+        for k, v in comp.items():
+            if k in ("city", "district", "state", "pincode") or not isinstance(v, str):
+                continue
+            if "hyderabad" in v.lower() and v.lower() not in low:
+                bad[i] = True
+                break
+    log(f"drop_damaged: {bad.sum():,} generated rows had a place name changed by the format step; dropped")
+    return df[~bad].reset_index(drop=True)
+
+
+def apply_persona_rewrites(df, done, jobs=None):
     """Put kept persona rewrites (done: id, rewrite, ok, persona) into df.text; the text before is kept in
-    text_template. Persona rows are not given the template's typos again: the persona decides how messy they are."""
+    text_template. Persona rows are not given the template's typos again: the persona decides how messy they are.
+    jobs (v6_rewrite_jobs): if given, a rewrite is used only where the text it was made from equals the row's
+    text_clean now (so a later fix to notebook 40 can never pair a row with a rewrite of different text)."""
     df = df.copy()
     if "text_template" not in df:
         df["text_template"] = df["text"]
+    if jobs is not None:
+        same = jobs.merge(df[["id", "text_clean"]], on="id")
+        same = same.loc[same["text_in"] == same["text_clean"], "id"]
+        done = done[done["id"].isin(same)]
     good = done[done["ok"]].drop_duplicates("id").set_index("id")["rewrite"]
     hit = df["id"].isin(good.index)
     df.loc[hit, "text"] = df.loc[hit, "id"].map(good)
