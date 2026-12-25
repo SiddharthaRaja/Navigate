@@ -1,77 +1,81 @@
 # Navigate
 
-Turning messy Hyderabad addresses into points on the map, with a small open LLM, and measuring it honestly.
+Turning messy Hyderabad addresses into points on the map, with a small open language model, and measuring it honestly.
 
-Indian delivery addresses lean on landmarks ("opp SBI, behind the temple"), skip parts, mix languages and often carry the wrong pincode. Navigate is an open test bed for that problem, plus a model (model C) built on public map data only.
+Indian addresses lean on landmarks ("opp SBI, behind the temple"), skip parts, mix languages and often carry the wrong pincode. Navigate searches public map data and known addresses for hints, then a 0.5B model reads the address with those hints and writes coordinates.
 
-**Live site (story, map of every test address, leaderboard):** https://siddhartharaja.github.io/Navigate/
+**Live demo:** https://huggingface.co/spaces/sid1827364981734/navigate
+**Write-up, map of every exam address, leaderboard:** https://siddhartharaja.github.io/Navigate/
 
-## The finding
+## Result
 
-Tested on whole neighbourhoods it never saw in training, the model's misses there were almost always **retrieval misses, not reading misses**. Model C first searches for hints (public map places named in the text, the pincode's centre, similar past addresses), then reads the address with those hints and writes coordinates. When the right place was among the hints, it was about 90% right even in unseen neighbourhoods; when it wasn't, 45%. So the work went into the search step, and that moved the model more than anything else.
+The final model on 4,498 real Hyderabad business listings it never trained on, scored once (25 Dec 2026):
 
-## Results
+| | Within 100 m | Within 500 m | Within 1 km | Median miss | Over 10 km off |
+|---|---|---|---|---|---|
+| **Navigate** | 21.6% | **57.4%** (54.8–59.8) | **72.8%** | 358 m | 3.7% |
+| Google Geocoding API | **27.4%** | 54.5% (52.2–56.7) | 67.8% | 405 m | 7.1% |
+| Navigate's search, no language model | 19.0% | 56.1% (53.5–58.4) | 71.3% | 393 m | 4.1% |
+| First map place named in the text | 9.4% | 25.2% (23.5–26.9) | 39.8% | 1.5 km | 9.4% |
 
-Model C, v3 test set, share of addresses within 500 m of the true building. Ranges are 95%, from resampling whole 5 km² areas.
+Ranges are 95%, from resampling whole areas of about 5 km². So on this test Navigate is in the same range as Google: a little ahead at 500 m and 1 km, clearly behind within 100 m.
 
-| | Familiar areas | Unseen areas | Relations ("opp", "behind"…) | Real addresses |
-|---|---|---|---|---|
-| **Model C (8 Dec)** | **91.8** (90.4–93.1) | **80.5** (75.3–83.9) | **91.8** (90.3–93.5) | **60.2** (53.0–66.4) |
-| Model C (7 Dec) | 89.6 | 75.8 | 87.9 | 59.0 |
-| Within 100 m (8 Dec) | 34.8 | 23.3 | 56.8 | 22.0 |
+It isn't "better than Google". This is one city and one kind of address, and Navigate's search holds about 32,000 other listings from the same public source, which Google didn't have. Most of the score comes from search; the language model adds 2.6 points within 100 m, 1.3 within 500 m and 1.5 within 1 km.
 
-What moved it (validation): a better place lookup (+3.1 in unseen areas), every training address in the memory (+4.2 on real), retraining with the new hints (+1.3 unseen), training text rewritten to look real (+2.7 real). Each range is above zero.
+**It knows when it's unsure.** Each answer carries a chance of being within 500 m. On the half it is surest about, 75% are within 500 m, 87% within 1 km, and fewer than 1 in 100 are over 10 km off.
 
-**Against Ola Maps on the same 300 real addresses:** 63.7% vs 63.7% within 500 m, not shown to be different (range −12.3 to +15.2). Within 100 m Ola is clearly better (41.0% vs 24.0%). On generated text model C is far ahead, but that's a home-ground win: Ola never saw our generator's style.
+Test addresses, all answers, Google's distances, settings and scoring code: [benchmark/](benchmark/). Every claim and correction: [docs/CLAIMS.md](docs/CLAIMS.md).
 
-**What didn't work:** a bigger model (Qwen 0.5B to 7B don't know where Hyderabad's colonies are: 11–14 km off), more map data (more wrong matches), RL with GRPO on coordinates (it only helped a model writing DIGIPIN codes), harder training practice (no change), and learning from delivered addresses (+1.1, real but small). A plain ranker that just picks a hint is 2–5 points behind model C.
+**Older numbers.** Until 25 Dec this page led with 80.5% on neighbourhoods never seen in training. Most of those addresses were generated from a public map; on the real listings in that test the same model scored 60.2%. The exam above is real listings only, so it replaces them.
 
-Full detail, every correction and what can't be claimed: [docs/CLAIMS.md](docs/CLAIMS.md).
+## How it works
 
-## How it's tested
+1. **Place lookup** (`demo/navigate_core/lookup3.py`): up to 10 places named in the text, out of 88,547 on a public map, forgiving typos and short forms; plus the pincode's centre.
+2. **Past addresses** (`demo/navigate_core/search8.py`): 978,416 addresses with known points. A letter search and a word search each give 100, a gradient-boosted ranker scores them, and the best 10 that are at least 100 m apart are kept.
+3. **The model**: Qwen2.5-0.5B-Instruct with LoRA (rank 16), trained for one pass over 1,171,904 examples, reads the address and those hints and writes latitude and longitude.
+4. **Confidence**: a small tree model looks at how well the hints support the answer.
 
-- **Whole neighbourhoods held out.** Before any text was generated, 41 areas of about 5 km² (covering 11 kinds of area, from old city to village fringe) were locked out of training.
-- **Four test sets:** familiar areas (new buildings in seen neighbourhoods), unseen areas, landmark relations, and real addresses (business listings from Overture and OpenStreetMap).
-- **Labelled noise:** typos, short forms, missing parts, Hindi and Telugu phrasing, wrong pincodes, delivery notes, gibberish. One in five landmarks is hidden from the map but still named in text.
-- **Choices on validation, test once.** Every look at the test set is logged with its reason: [docs/TEST_LEDGER.md](docs/TEST_LEDGER.md).
+## What moved it, and what didn't
+
+- **Search moved it most.** Practice sets, within 500 m: map places in the memory 66.1 → 74.5 in unseen areas; a better lookup +3.1 there; every training address in the memory +4.2 on real listings. When the right place was among the hints, an earlier model was right about 90% of the time even in unseen neighbourhoods; when it wasn't, 45%.
+- **Small gains:** 1.17 million examples instead of 240,000, +1.4 points in the exam; simulated delivered addresses, +1.1.
+- **No gain:** a bigger model with no search (Qwen 0.5B to 7B miss Hyderabad's colonies by 11–14 km), RL with GRPO on coordinates, more place names, "realistic" persona rewrites, snapping the answer to a hint.
 
 ## Limits
 
-- Generated addresses come from the same public map the search uses (with the landmark on the map, model C scores 93.5%; hidden, 69.6%).
-- The "real" set is business listings, not customer-typed addresses, and its true points are someone else's pins.
-- One city, Roman script, a static map snapshot, no address parser. The test set has been looked at many times.
-- **Next:** a private set of door-pinned addresses typed the way customers type them, scored once, against Ola on the same rows.
-
-## Model C
-
-Qwen2.5-0.5B-Instruct with LoRA (attention layers, rank 16), fine-tuned to write latitude and longitude. Its prompt holds the address and up to 10 public map places found by the lookup (`bench/lookup3.py`), the pincode's centre, and 3 similar addresses from a memory of every training address plus 132,772 addresses made from public map places. Trained on 200,000 addresses + 40,000 map-place rows on one free T4 (notebook 30). Earlier models (an H3 hexagon classifier and a contrastive text–location encoder, inspired by Flipkart's and Amazon's papers) are kept in `models/` for comparison.
+- It finds the area, not the door.
+- The exam is business listings, and their pins are noisy. Home addresses as customers type them are untested at scale.
+- Most training text is generated from public maps. The only real addresses it learned from are about 32,000 public listings.
+- One city, Roman script, a static map snapshot, no address parser.
 
 ## Reproduce
 
 | What | How |
 |---|---|
-| Benchmark | notebooks 01–07 and 19–20 (CPU, Colab) |
-| Model C | notebook 30 (`VARIANT = 'v5r'`) and 31 (real-style rewrites), Kaggle T4 |
-| Hint settings and the delivery test | notebook 29 |
-| Baselines | `python eval/tools_cpu.py <data> lookup` |
-| Scores with error bars | `python eval/headline.py <data> val <runs>` (test needs `--why` and is logged) |
-| Hint-ranker baseline | `python eval/hint_ranker.py <data>` |
-| The live site's data | `python eval/site.py <data>` |
+| The exam table | `python benchmark/score.py` |
+| The Google run | `python benchmark/google_run.py` with your own key |
+| The site's data | `python benchmark/build_site.py` |
+| The demo | `demo/`: `python app.py` (data files are on the Hugging Face Space) |
+| Training the final model | notebook 50 (GPU) |
+| Exam answers | notebook 53 |
+| The older benchmark | notebooks 01–07 and 19–20 |
 
 ## Layout
 
 ```
+benchmark/   the exam: addresses, answers, scoring, Google run
+demo/        the Hugging Face Space: search, model, app
 notebooks/   numbered Colab / Kaggle notebooks (NN_task_device.ipynb)
-bench/       benchmark code: map context, relations, splits, generator, noise, lookup, metrics, error bars
-models/      model C (llm_geocoder.py, hints.py, c5.py) and the earlier models
-eval/        scoring, baselines, the site builder
-docs/        the live site, CLAIMS.md, TEST_LEDGER.md, the benchmark card
+bench/       the older benchmark's generator, splits, noise, lookup, metrics
+models/      training code and earlier models
+eval/        scoring and baselines for the older benchmark
+docs/        the site, CLAIMS.md, TEST_LEDGER.md
 ```
 
 ## Rules this project keeps
 
-- Paid geocoders' coordinates are never stored, shown or used for training: only error distances are published.
-- No private addresses in the repo or on the site. The door-pinned test set stays private.
+- Google's coordinates are never stored, shown or used for training or tuning: only distances are published.
+- No private addresses in the repo or on the site.
 - API keys live in Colab or Kaggle secrets, never in the repo.
 
 ## Sources this builds on
@@ -80,4 +84,4 @@ Flipkart's multi-resolution H3 classifier (COLING 2025), Amazon's AddressBind (S
 
 ## Data and licences
 
-Map data © OpenStreetMap contributors, ODbL 1.0. Overture Maps places under their open licences. Leaflet (BSD-2-Clause) is vendored in `docs/vendor/`.
+Map data © OpenStreetMap contributors, ODbL 1.0. Overture Maps places under their open licences. GHMC and Telangana government layers via OpenCity (ODbL), TGSRTC, Hyderabad Urban Lab's Urban Observatory. Leaflet (BSD-2-Clause) is vendored in `docs/vendor/`; rapidfuzz-cpp (MIT) in `demo/native/`.

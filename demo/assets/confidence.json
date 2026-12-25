@@ -1,34 +1,37 @@
 {
- "about": "Confidence levels for model C v5r, from hint agreement (hints within 300 m of the answer, pincode centre not counted). Numbers are from the 600 real (business-listing) addresses in Navigate's validation set, the closest thing to typed addresses.",
+ "about": "Confidence levels for model v8 (big, pass 1). The score was trained on 3,600 real listings that no model trained on and frozen before the exam; these numbers are from the exam's 4,498 real listings, 25 Dec 2026.",
  "rule": {
-  "high": "4 or more hints agree",
-  "medium": "2 or 3 hints agree",
-  "low": "0 or 1 hint agrees"
+  "high": "75% or more",
+  "medium": "45% to 75%",
+  "low": "under 45%"
  },
  "levels": {
   "high": {
-   "n": 128,
-   "share": 0.213,
-   "within_500": 0.797,
-   "within_100": 0.305,
-   "median_m": 258,
-   "radius80_m": 500
-  },
-  "low": {
-   "n": 231,
-   "share": 0.385,
-   "within_500": 0.39,
-   "within_100": 0.1,
-   "median_m": 781,
-   "radius80_m": 2503
+   "n": 1284,
+   "share": 0.285,
+   "within_100": 0.326,
+   "within_500": 0.794,
+   "within_1000": 0.896,
+   "median_m": 171,
+   "radius80_m": 510
   },
   "medium": {
-   "n": 241,
-   "share": 0.402,
-   "within_500": 0.693,
-   "within_100": 0.29,
-   "median_m": 269,
-   "radius80_m": 794
+   "n": 1993,
+   "share": 0.443,
+   "within_100": 0.233,
+   "within_500": 0.615,
+   "within_1000": 0.794,
+   "median_m": 325,
+   "radius80_m": 1036
+  },
+  "low": {
+   "n": 1221,
+   "share": 0.271,
+   "within_100": 0.071,
+   "within_500": 0.274,
+   "within_1000": 0.445,
+   "median_m": 1202,
+   "radius80_m": 3586
   }
  }
 }

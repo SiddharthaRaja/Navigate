@@ -3,7 +3,7 @@
     python eval/site.py <data root>
 
 Shows the final model C, the model C before the 8 Dec changes, the CPU baselines and the outside geocoders. Paid
-geocoders (Ola) appear as distances only, never as points. Only public rows (generated text and Overture /
+geocoders appear as distances only, never as points. Only public rows (generated text and Overture /
 OpenStreetMap addresses) are exported; the private gold set never is.
 
 This publishes numbers that were already scored (see docs/TEST_LEDGER.md); it makes no choice.
@@ -29,7 +29,6 @@ RUNS = [  # (run folder, name on the site, kind, description)
     ("tfidf_knn", "nearest training address", "local",
      "No learning: answers with the location of the most similar training address. Strong where it has seen the area, lost where it hasn't."),
     ("pincode_centroid", "pincode centre", "local", "Answers with the middle of the pincode in the text. The floor."),
-    ("ola", "Ola Maps", "paid", "Ola Maps geocoding API, raw address text, 2,550 test rows (30 Nov). Its terms don't allow showing its points: distances only."),
     ("nominatim", "Nominatim", "open", "OpenStreetMap's public search, raw address text, 2,550 test rows."),
     ("photon", "Photon", "open", "Photon (OpenStreetMap search), raw address text, 2,550 test rows."),
 ]

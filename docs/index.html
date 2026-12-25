@@ -219,12 +219,8 @@ td.best { font-weight: 700; }
     </div>
     <p class="about" id="about"></p>
     <div class="row">
-      <div><label for="fStyle">Address style</label><select id="fStyle"></select></div>
-      <div><label for="fRel">Landmark relation</label><select id="fRel"></select></div>
-    </div>
-    <div class="row">
-      <div><label for="fNoise">Noise</label><select id="fNoise"></select></div>
-      <div><label for="fGaz">Landmark known to the gazetteer</label><select id="fGaz"></select></div>
+      <div><label for="fLevel">Navigate's confidence</label><select id="fLevel"></select></div>
+      <div><label for="fPin">Pincode in the text</label><select id="fPin"></select></div>
     </div>
     <label for="q">Find text in the address</label>
     <input type="search" id="q" placeholder="opp, masjid, 500034 …">
@@ -258,15 +254,15 @@ td.best { font-weight: 700; }
         <p class="eyebrow">Navigate · Hyderabad</p>
         <h2>Messy Indian addresses, placed on the map.</h2>
         <p class="lede">Indian addresses lean on landmarks ("opp SBI, behind the temple"), skip parts, mix languages and often carry the wrong pincode. Navigate is an open geocoder for that text: a small language model that reads an address and writes where it is.</p>
-        <p class="who">Built in a month by Si, a final-year student at BITS Pilani, on public map data and free GPUs. Every number on this page can be regenerated from the code.</p>
-        <div class="ctas"><a class="cta" href="https://huggingface.co/spaces/sid1827364981734/navigate">Try the live demo</a><a class="cta alt" href="https://github.com/SiddharthaRaja/Navigate">Code and notebooks</a><a class="cta alt" id="goMap">Explore the test set</a></div>
+        <p class="who">Built in a month by Si, a final-year student at BITS Pilani, on public data and a small GPU budget. The exam below is public: the addresses, every answer and the scoring code are <a href="https://github.com/SiddharthaRaja/Navigate/tree/main/benchmark">in the repo</a>.</p>
+        <div class="ctas"><a class="cta" href="https://huggingface.co/spaces/sid1827364981734/navigate">Try the live demo</a><a class="cta alt" href="https://github.com/SiddharthaRaja/Navigate">Code and notebooks</a><a class="cta alt" id="goMap">Explore the exam</a></div>
       </div>
       <div class="big">
-        <div class="n">67%</div>
-        <div class="what">of <b>100 real Hyderabad places</b>, written as people write them and pinned at the door, placed <b>within 500 m</b> (95% range 58–76).</div>
+        <div class="n">57%</div>
+        <div class="what">of <b>4,498 real business addresses</b> it never trained on, placed <b>within 500 m</b> (95% range 55–60). Google's geocoding API: 54%.</div>
         <div class="sub">
-          <div><b>179 m</b><span>median error</span></div>
-          <div><b>35%</b><span>within 100 m (26–45)</span></div>
+          <div><b>358 m</b><span>median error (Google 405 m)</span></div>
+          <div><b>73%</b><span>within 1 km (Google 68%)</span></div>
           <div><b>0.5B</b><span>parameters: Qwen2.5 with LoRA</span></div>
         </div>
       </div>
@@ -279,86 +275,98 @@ td.best { font-weight: 700; }
         <div class="box"><b>Address</b><code>Plot 957, adj to Al Madina Hospital, Ismail Nagar, 500005</code></div>
         <div class="arr">→</div>
         <div class="stack">
-          <div class="box"><b>Place lookup</b>map places named in the text, typos forgiven ("Usmni Ngr" finds Usmani Nagar), the right copy of a common name</div>
-          <div class="box"><b>Memory</b>the 3 most similar of 789,521 past addresses with known points</div>
+          <div class="box"><b>Place lookup</b>places named in the text, out of 88,547 on a public map, typos forgiven ("Usmni Ngr" finds Usmani Nagar)</div>
+          <div class="box"><b>Past addresses</b>978,416 with known points. Search by letters and by words, then a small ranking model keeps 10</div>
         </div>
         <div class="arr">→</div>
-        <div class="box key2"><b>0.5B model</b>reads the address with up to 10 place hints, the pincode centre and the similar addresses</div>
+        <div class="box key2"><b>0.5B model</b>reads the address with 10 places, the pincode centre and the 10 past addresses. Trained on 1.17 million examples</div>
         <div class="arr">→</div>
-        <div class="box"><b>Answer</b><code>17.30410, 78.46870</code><br>plus a confidence level from how many hints agree</div>
+        <div class="box"><b>Answer</b><code>17.30410, 78.46870</code><br>plus how likely it is to be within 500 m</div>
       </div>
       <p class="muted">The hints are coordinates too, so the model can copy the right one and nudge it ("adjacent to the hospital"), or ignore a wrong one. A 0.5B model doesn't know the city by itself: asked for the coordinates of 400 colonies, Qwen models from 0.5B to 7B were off by 11–14 km.</p>
     </section>
 
     <section class="s">
-      <p class="eyebrow">The real-world test</p>
-      <h2>100 real places, door-pinned, scored once</h2>
-      <p>The gold set is 100 Hyderabad places (shops, hospitals, schools, metro stations, apartments) written the way people write them, each pinned at its door. No generator and no listing site wrote this text, and nothing was tuned on it: each finished model is scored once. The rows stay private.</p>
+      <p class="eyebrow">The exam</p>
+      <h2>4,498 real listings, scored once: in the same range as Google</h2>
+      <p>The test is public business listings in Hyderabad with a map pin, kept out of training and out of the search. The final model was fixed before its answers were scored. Google's geocoding API got the same text on the same day.</p>
       <div class="bars">
         <div class="grp">Within 500 m</div>
-        <div class="r"><span>Plain map lookup</span><div class="t"><i style="width:41%"></i><s style="left:31%;width:19%"></s></div><span class="v"><b>41%</b><small>31–50</small></span></div>
-        <div class="r me"><span>Navigate</span><div class="t"><i style="width:67%"></i><s style="left:58%;width:18%"></s></div><span class="v"><b>67%</b><small>58–76</small></span></div>
-        <div class="r"><span>Ola Maps (commercial)</span><div class="t"><i style="width:77%"></i><s style="left:69%;width:16%"></s></div><span class="v"><b>77%</b><small>69–85</small></span></div>
+        <div class="r"><span>First map place named</span><div class="t"><i style="width:25.2%"></i><s style="left:23.5%;width:3.3%"></s></div><span class="v"><b>25.2%</b><small>24–27</small></span></div>
+        <div class="r"><span>Search alone</span><div class="t"><i style="width:56.1%"></i><s style="left:53.5%;width:5.0%"></s></div><span class="v"><b>56.1%</b><small>53–58</small></span></div>
+        <div class="r me"><span>Navigate</span><div class="t"><i style="width:57.4%"></i><s style="left:54.8%;width:5.0%"></s></div><span class="v"><b>57.4%</b><small>55–60</small></span></div>
+        <div class="r"><span>Google</span><div class="t"><i style="width:54.5%"></i><s style="left:52.2%;width:4.4%"></s></div><span class="v"><b>54.5%</b><small>52–57</small></span></div>
         <div class="grp">Within 100 m</div>
-        <div class="r"><span>Plain map lookup</span><div class="t"><i style="width:18%"></i><s style="left:11%;width:14%"></s></div><span class="v"><b>18%</b><small>11–25</small></span></div>
-        <div class="r me"><span>Navigate</span><div class="t"><i style="width:35%"></i><s style="left:26%;width:19%"></s></div><span class="v"><b>35%</b><small>26–45</small></span></div>
-        <div class="r"><span>Ola Maps (commercial)</span><div class="t"><i style="width:53%"></i><s style="left:43%;width:20%"></s></div><span class="v"><b>53%</b><small>43–63</small></span></div>
+        <div class="r"><span>First map place named</span><div class="t"><i style="width:9.4%"></i><s style="left:8.5%;width:2.0%"></s></div><span class="v"><b>9.4%</b><small>8–10</small></span></div>
+        <div class="r"><span>Search alone</span><div class="t"><i style="width:19.0%"></i><s style="left:17.4%;width:3.1%"></s></div><span class="v"><b>19.0%</b><small>17–20</small></span></div>
+        <div class="r me"><span>Navigate</span><div class="t"><i style="width:21.6%"></i><s style="left:19.8%;width:3.5%"></s></div><span class="v"><b>21.6%</b><small>20–23</small></span></div>
+        <div class="r"><span>Google</span><div class="t"><i style="width:27.4%"></i><s style="left:25.2%;width:4.4%"></s></div><span class="v"><b>27.4%</b><small>25–30</small></span></div>
+        <div class="grp">Within 1 km</div>
+        <div class="r"><span>First map place named</span><div class="t"><i style="width:39.8%"></i><s style="left:37.2%;width:5.1%"></s></div><span class="v"><b>39.8%</b><small>37–42</small></span></div>
+        <div class="r"><span>Search alone</span><div class="t"><i style="width:71.3%"></i><s style="left:69.0%;width:4.4%"></s></div><span class="v"><b>71.3%</b><small>69–73</small></span></div>
+        <div class="r me"><span>Navigate</span><div class="t"><i style="width:72.8%"></i><s style="left:70.6%;width:4.3%"></s></div><span class="v"><b>72.8%</b><small>71–75</small></span></div>
+        <div class="r"><span>Google</span><div class="t"><i style="width:67.8%"></i><s style="left:65.5%;width:4.5%"></s></div><span class="v"><b>67.8%</b><small>65–70</small></span></div>
       </div>
-      <p class="muted">Bars show the share of the 100 places; whiskers show the 95% range. Median error: lookup 945 m, Navigate 179 m, Ola 85 m.</p>
+      <p class="muted">Bars show the share of the 4,498 addresses; whiskers show the 95% range, from resampling whole areas of about 5 km². "Search alone" is Navigate's own search with no language model: the point where most of the past addresses agree.</p>
       <div class="grid2">
         <div>
           <h3>What it shows</h3>
           <ul>
-            <li><b>The model adds a lot over search alone:</b> +26 points within 500 m on the same map (range +17 to +36).</li>
-            <li><b>Ola Maps is ahead</b>, clearly at the doorstep (+18 points within 100 m, range +6 to +30). At 500 m it leads by 10 points, which 100 places can't prove (range −2 to +21).</li>
+            <li><b>Near the right spot as often as Google:</b> +2.9 points within 500 m (range +0.9 to +4.9) and +5.0 within 1 km (+3.5 to +6.6).</li>
+            <li><b>Google is sharper up close:</b> it leads by 5.8 points within 100 m (4.2 to 7.3).</li>
+            <li><b>Fewer wild misses:</b> 3.7% of Navigate's answers are over 10 km off, against 7.1% of Google's.</li>
           </ul>
         </div>
         <div>
-          <h3>Why Ola wins at the door</h3>
-          <p>Mostly map data, not the model. Ola has its own business database with every branch and an exact pin; Navigate uses OpenStreetMap. A place within 100 m was among Navigate's hints for 57% of the gold set, so precision at the door is capped by what the open map holds.</p>
+          <h3>What it doesn't show</h3>
+          <ul>
+            <li><b>Not "better than Google".</b> The test is one city and one kind of address, and Navigate's search holds about 32,000 other listings from the same public source. Google had no such help.</li>
+            <li><b>Most of the score is search.</b> With no language model it's already 56%. The model adds 2.6 points within 100 m, 1.3 within 500 m and 1.5 within 1 km, each with a range above zero.</li>
+            <li><b>The pins are noisy.</b> Two listings of the same detailed address sit within 500 m of each other only about 61% of the time, which holds every score down.</li>
+          </ul>
         </div>
       </div>
     </section>
 
     <section class="s">
+      <p class="eyebrow">Confidence</p>
+      <h2>It knows which answers to trust</h2>
+      <p>Each answer comes with a chance of being within 500 m, from how well the hints support it. That score was fixed before the exam, then checked on it.</p>
+      <div class="conf">
+        <div><b>79%</b><span><strong>High</strong> confidence (29% of addresses): right within 500 m</span></div>
+        <div><b>62%</b><span><strong>Medium</strong> (44% of addresses)</span></div>
+        <div><b>27%</b><span><strong>Low</strong> (27% of addresses): where an app should ask for a pin</span></div>
+      </div>
+      <p>Take only the half it is surest about: 75% land within 500 m, 87% within 1 km, and fewer than 1 in 100 are over 10 km off.</p>
+    </section>
+
+    <section class="s">
       <p class="eyebrow">The finding</p>
-      <h2>In neighbourhoods it never saw, misses come from search, not reasoning</h2>
-      <p>The hard case is a neighbourhood with no training addresses at all, which is what happens every time a company expands. Whole areas of about 5 km² were held out to test it.</p>
+      <h2>Misses come from search, not reading</h2>
+      <p>This was measured earlier in the project, on whole neighbourhoods of about 5 km² with no training addresses at all, which is what happens every time a company expands.</p>
       <div class="bars">
         <div class="r me"><span>Right place among the hints</span><div class="t"><i style="width:89.6%"></i></div><span class="v"><b>89.6%</b><small>&nbsp;</small></span></div>
         <div class="r"><span>No right hint</span><div class="t"><i style="width:45.1%"></i></div><span class="v"><b>45.1%</b><small>&nbsp;</small></span></div>
       </div>
-      <p class="muted">Unseen neighbourhoods, within 500 m, benchmark test (the 7 Dec model). A third of addresses there arrived with no right hint, against a ninth in familiar areas, which accounts for most of the gap between the two.</p>
+      <p class="muted">Within 500 m, unseen neighbourhoods, mostly generated addresses, the 7 Dec model.</p>
       <h3>So the work went into search, and it moved accuracy more than anything else</h3>
       <table>
-        <tr><th>Change (validation, within 500 m)</th><th>Unseen areas</th><th>Real listings</th></tr>
+        <tr><th>Change (practice sets, within 500 m)</th><th>Unseen areas</th><th>Real listings</th></tr>
         <tr><td>Map-place addresses added to the memory, no retraining</td><td>66.1 → 74.5</td><td></td></tr>
         <tr><td>A better place lookup (typos, short forms, the right copy of a common name)</td><td>+3.1</td><td>±0</td></tr>
         <tr><td>Every training address in the memory</td><td>±0</td><td>+4.2</td></tr>
         <tr><td>Retraining with the new hints</td><td>+1.3</td><td>±0</td></tr>
         <tr><td>Training text rewritten to read like real addresses</td><td>±0</td><td>+2.7</td></tr>
+        <tr><td>Final step: word search, a ranking model, 10 past addresses instead of 3, five times the training data (a newer practice set of 3,600 listings)</td><td></td><td>51.5 → 57.9</td></tr>
       </table>
       <p class="muted">Each gain's 95% range is above zero; "±0" means not shown to change.</p>
     </section>
 
     <section class="s">
-      <p class="eyebrow">Benchmark</p>
-      <h2>The open test set: four kinds of address</h2>
-      <table>
-        <tr><th>v3 test, within 500 m</th><th>Navigate</th><th>95% range</th><th>Within 100 m</th></tr>
-        <tr><td>Familiar neighbourhoods (new buildings in areas seen in training)</td><td><b>91.8%</b></td><td>90.4–93.1</td><td>34.8%</td></tr>
-        <tr><td>Unseen neighbourhoods (whole areas never seen)</td><td><b>80.5%</b></td><td>75.3–83.9</td><td>23.3%</td></tr>
-        <tr><td>Landmark relations ("opp", "behind", "across the road")</td><td><b>91.8%</b></td><td>90.3–93.5</td><td>56.8%</td></tr>
-        <tr><td>Real business listings (Overture, OpenStreetMap)</td><td><b>60.2%</b></td><td>53.0–66.4</td><td>22.0%</td></tr>
-      </table>
-      <p class="muted">The first three are generated from the same public map the search uses, so they are diagnostics, not real-world accuracy: with the named landmark on the map Navigate scores 93.5%, with it hidden 69.6%. Ranges come from resampling whole 5 km² areas, because addresses in one area succeed or fail together. On Ola's 300 real listing rows the two tied within 500 m (63.7% each) and Ola led within 100 m (41.0% vs 24.0%); the gold set above is the fairer comparison.</p>
-      <h3>Knowing when it's unsure</h3>
-      <p>Each answer carries a confidence level from how many hints sit near it. On 600 real validation addresses:</p>
-      <div class="conf">
-        <div><b>79.7%</b><span><strong>High</strong> confidence (21% of addresses): right within 500 m</span></div>
-        <div><b>69.3%</b><span><strong>Medium</strong> (40% of addresses)</span></div>
-        <div><b>39.0%</b><span><strong>Low</strong> (39% of addresses): where an app should ask for a pin</span></div>
-      </div>
+      <p class="eyebrow">Earlier numbers</p>
+      <h2>Why this page used to say 80%</h2>
+      <p>The first benchmark tested whether the model copes with neighbourhoods it has never seen. The 8 Dec version scored 80.5% within 500 m there, but most of those addresses were generated from the same public map the search uses, so they were cleaner than what people type. On the real listings in that same test it scored 60.2%. The exam above has only real listings, 15 times as many, so it replaces those numbers.</p>
+      <p>A second, private check has 100 Hyderabad places written by hand and pinned at the door. The 8 Dec version placed 67% within 500 m (range 58–76). The final model hasn't been scored on it yet.</p>
     </section>
 
     <section class="s">
@@ -367,12 +375,12 @@ td.best { font-weight: 700; }
       <div class="grid3">
         <div class="card"><b><span class="tag no">no</span>A bigger model</b><p>Qwen 0.5B to 7B, asked for 400 colonies' coordinates, were off by 11–14 km. City knowledge has to come from search.</p></div>
         <div class="card"><b><span class="tag no">no</span>RL (GRPO) on coordinates</b><p>+13.7 points for a model writing DIGIPIN codes, nothing once the output was plain coordinates: it was making up for a hard output format.</p></div>
-        <div class="card"><b><span class="tag no">no</span>"Realistic" training data</b><p>Persona rewrites by a 7B model and realistic "near X" distances made validation slightly worse and the gold set no better. Moving "near X" addresses up to 2 km from X made the memory return wrong neighbours.</p></div>
-        <div class="card"><b><span class="tag no">no</span>More place names</b><p>11,911 apartment and project names from listing sites: neutral on validation, −2 on the gold set (not shown different). More names aren't better places.</p></div>
+        <div class="card"><b><span class="tag meh">small</span>Five times the training data</b><p>Retraining on 1.17 million examples instead of 240,000, with the same search at answer time: +1.4 points within 500 m in the exam. Real, but small next to better search.</p></div>
+        <div class="card"><b><span class="tag no">no</span>"Realistic" training data</b><p>Persona rewrites by a 7B model and realistic "near X" distances made the practice scores slightly worse. Moving "near X" addresses up to 2 km from X made the memory return wrong neighbours.</p></div>
+        <div class="card"><b><span class="tag no">no</span>More place names</b><p>11,911 apartment and project names from listing sites changed nothing measurable. More names aren't better places.</p></div>
         <div class="card"><b><span class="tag no">no</span>A cleaner lookup</b><p>A stricter lookup put the right place first more often (60.7% → 65.5%) but didn't change the answers: the model already looked past junk hints.</p></div>
         <div class="card"><b><span class="tag no">no</span>Snapping to a hint</b><p>Moving the answer onto the nearest hint hurt at every distance: when the model lands between hints, that's usually better than any one of them.</p></div>
-        <div class="card"><b><span class="tag meh">small</span>Learning from deliveries</b><p>25 delivered addresses per new area in the memory: +1.1 points. Real, but small once search was good.</p></div>
-        <div class="card"><b><span class="tag ok">yes</span>The LLM over a ranker</b><p>A plain ranker that picks one of the hints scores 2–5 points lower, all ranges above zero, and more at 100 m: writing coordinates lets the model adjust a hint.</p></div>
+        <div class="card"><b><span class="tag meh">small</span>Learning from deliveries</b><p>25 simulated delivered addresses per new area in the memory: +1.1 points. Untested with real deliveries.</p></div>
         <div class="card"><b><span class="tag ok">yes</span>Coordinates over DIGIPIN</b><p>Same data, only the output changed: plain coordinates won by 9 points in unseen areas and nearly doubled doorstep accuracy.</p></div>
       </div>
     </section>
@@ -384,24 +392,24 @@ td.best { font-weight: 700; }
         <div>
           <h3>How</h3>
           <ul>
-            <li><b>Split before any text existed.</b> 41 areas of about 5 km², covering 11 kinds of area from old city to village fringe, were locked out of training; 20% of landmarks were hidden from the search.</li>
-            <li><b>Choices on validation, test logged.</b> Every look at the test set is recorded with its reason (<a href="https://github.com/SiddharthaRaja/Navigate/blob/main/docs/TEST_LEDGER.md">test ledger</a>), including the early ones that weren't so careful.</li>
-            <li><b>Rules set before each run.</b> For example, the cleaner lookup would replace the old one only with a gain whose range was above zero. It wasn't, so the old one stayed.</li>
+            <li><b>Choices on practice sets, exam scored once.</b> Every look at a test is recorded with its reason (<a href="https://github.com/SiddharthaRaja/Navigate/blob/main/docs/TEST_LEDGER.md">test ledger</a>), including the early ones that weren't so careful.</li>
+            <li><b>Rules set before each run.</b> The reading of the Google comparison ("same range", not "better") was fixed before it was run.</li>
+            <li><b>Repeatable.</b> The <a href="https://github.com/SiddharthaRaja/Navigate/tree/main/benchmark">benchmark folder</a> has the test addresses, Navigate's answers, Google's distances, the exact settings, and the scripts to run and score both.</li>
             <li><b>Every claim and correction</b>: <a href="https://github.com/SiddharthaRaja/Navigate/blob/main/docs/CLAIMS.md">CLAIMS.md</a>.</li>
           </ul>
         </div>
         <div>
           <h3>Limits, up front</h3>
           <ul>
-            <li>Behind Ola Maps on real places, most of all at the doorstep.</li>
-            <li>The gold set is small (±9 points), written by one person, and mostly well-known places; customer home addresses are untested.</li>
-            <li>Most training text is generated from the public map the search uses.</li>
+            <li>It finds the area, not the door: 22% within 100 m.</li>
+            <li>The exam is business listings. Home addresses as customers type them are untested at scale.</li>
+            <li>Most training text is generated from public maps; the only real addresses it learned from are about 32,000 public listings.</li>
             <li>One city, Roman script, a static map snapshot; no address parser.</li>
           </ul>
         </div>
       </div>
-      <div class="ctas"><a class="cta" href="https://huggingface.co/spaces/sid1827364981734/navigate">Try the live demo</a><a class="cta alt" id="goMap2">Explore every test address</a><a class="cta alt" id="goBoard">Leaderboard</a><a class="cta alt" href="https://github.com/SiddharthaRaja/Navigate">Code</a></div>
-      <p class="muted foot">Map data © OpenStreetMap contributors (ODbL). Overture Maps places under their open licences. Ola Maps results are scores only: its points are never stored or shown.</p>
+      <div class="ctas"><a class="cta" href="https://huggingface.co/spaces/sid1827364981734/navigate">Try the live demo</a><a class="cta alt" id="goMap2">Explore every exam address</a><a class="cta alt" id="goBoard">Leaderboard</a><a class="cta alt" href="https://github.com/SiddharthaRaja/Navigate">Code</a></div>
+      <p class="muted foot">Map data © OpenStreetMap contributors (ODbL). Overture Maps places under their open licences. GHMC and Telangana government data via OpenCity (ODbL), TGSRTC, Hyderabad Urban Lab. Google results are distances only: its points are never stored or shown. Google run: 25 Dec 2026.</p>
     </section>
 
    </div>
@@ -424,6 +432,7 @@ const colour = e => e == null ? css("--silent") : e <= 100 ? css("--hit") : e <=
 const bucketOf = e => e == null ? 8 : BUCKETS.findIndex(b => b.max !== null && e <= b.max);
 const dist = m => m == null ? "no answer" : m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(m < 10000 ? 1 : 0) + " km";
 const pct = v => v == null || isNaN(v) ? "–" : Math.round(v * 100) + "%";
+const pc1 = v => v == null || isNaN(v) ? "–" : (v * 100).toFixed(1) + "%";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -439,13 +448,11 @@ function start(data) {
   fill("model", D.models.map(m => [m.name, m.name.replace(/_/g, " ")]));
   fill("split", D.meta.splits.map(s => [s, splitName(s)]));
   const uniq = k => [...new Set(R[k].filter(v => v != null))].sort();
-  fill("fStyle", [["", "any"], ...uniq("style").map(v => [v, v])]);
-  fill("fRel", [["", "any"], ...uniq("relation").map(v => [v, v.toLowerCase().replace(/_/g, " ")])]);
-  fill("fNoise", [["", "any"], ...["clean", "light", "heavy", "real"].filter(v => R.noise_level.includes(v)).map(v => [v, v])]);
-  fill("fGaz", [["", "any"], ...uniq("ref_in_gazetteer").map(v => [v, v.replace("landmark ", "")])]);
-  const pick = D.models.find(m => m.name === "model C") || D.models.find(m => m.kind !== "reference" && !/centre|centroid/.test(m.name)) || D.models[0];
+  fill("fLevel", [["", "any"], ...["high", "medium", "low"].flatMap(k => uniq("level").filter(v => v.startsWith(k))).map(v => [v, v])]);
+  fill("fPin", [["", "any"], ...uniq("pincode").map(v => [v, v])]);
+  const pick = D.models[0];
   $("model").value = state.model = pick.name;
-  $("split").value = state.split = D.meta.splits.includes("test_warm") ? "test_warm" : D.meta.splits[0];
+  $("split").value = state.split = D.meta.splits[0];
 
   map = L.map("map", { preferCanvas: true, zoomControl: true }).setView([17.42, 78.47], 11);
   window.addEventListener("resize", () => map.invalidateSize());
@@ -453,14 +460,15 @@ function start(data) {
   layer = L.layerGroup().addTo(map);
   overlay = L.layerGroup().addTo(map);
 
-  ["model", "split", "fStyle", "fRel", "fNoise", "fGaz"].forEach(id => $(id).addEventListener("change", () => { state.model = $("model").value; state.split = $("split").value; state.sel = null; draw(true); }));
+  ["model", "split", "fLevel", "fPin"].forEach(id => $(id).addEventListener("change", () => { state.model = $("model").value; state.split = $("split").value; state.sel = null; draw(true); }));
   $("q").addEventListener("input", () => draw(false));
   $("flip").addEventListener("click", () => { state.asc = !state.asc; draw(false); });
   draw(true);
 }
 
 function fill(id, opts) { $(id).innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(""); }
-function splitName(s) { return { test_warm: "Familiar areas: new buildings in neighbourhoods seen in training", test_cold: "Unseen areas: whole neighbourhoods never seen in training", test_rel: "Relations: 'opp', 'behind', 'across the road'…", test_real: "Real: business addresses from Overture and OpenStreetMap" }[s] || s; }
+function splitName(s) { return { real_all: "Real business listings (the headline)", real_random: "Real listings, picked at random", real_lesser_known: "Real listings, lesser-known places", old_real: "Real listings from the older test", relation: "Landmark relations, mostly generated text" }[s] || s; }
+function inSplit(rowSplit, s) { return s === "real_all" ? rowSplit === "real_random" || rowSplit === "real_lesser_known" : rowSplit === s; }
 function view(v) {
   const app = $("app");
   app.classList.toggle("view-board", v === "board"); app.classList.toggle("view-story", v === "story");
@@ -479,14 +487,12 @@ $("goMap2").addEventListener("click", () => view("map"));
 // ---------------------------------------------------------------- filtering
 function rowsNow(ignoreBucket) {
   const R = D.rows, P = D.pred[state.model], q = $("q").value.trim().toLowerCase();
-  const f = { style: $("fStyle").value, relation: $("fRel").value, noise_level: $("fNoise").value, ref_in_gazetteer: $("fGaz").value };
+  const f = { level: $("fLevel").value, pincode: $("fPin").value };
   const out = [];
   for (let i = 0; i < R.id.length; i++) {
-    if (R.split[i] !== state.split || R.abstain[i]) continue;
-    if (f.style && R.style[i] !== f.style) continue;
-    if (f.relation && R.relation[i] !== f.relation) continue;
-    if (f.noise_level && R.noise_level[i] !== f.noise_level) continue;
-    if (f.ref_in_gazetteer && R.ref_in_gazetteer[i] !== f.ref_in_gazetteer) continue;
+    if (!inSplit(R.split[i], state.split)) continue;
+    if (f.level && R.level[i] !== f.level) continue;
+    if (f.pincode && R.pincode[i] !== f.pincode) continue;
     if (q && !R.text[i].toLowerCase().includes(q)) continue;
     if (!ignoreBucket && state.bucket !== null && bucketOf(P.err[i]) !== state.bucket) continue;
     out.push(i);
@@ -544,12 +550,7 @@ function select(i, fly) {
   const R = D.rows, P = D.pred[state.model], M = D.models.find(m => m.name === state.model);
   overlay.clearLayers();
   const truth = [R.lat[i], R.lon[i]], box = [truth];
-  L.circleMarker(truth, { radius: 8, color: css("--ink"), weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip("true building").addTo(overlay);
-  if (R.ref_lat[i] != null) {
-    const ref = [R.ref_lat[i], R.ref_lon[i]]; box.push(ref);
-    L.polyline([truth, ref], { color: css("--ink"), weight: 1.5, dashArray: "3 5" }).addTo(overlay);
-    L.circleMarker(ref, { radius: 6, color: css("--ink"), weight: 2, fillColor: css("--close"), fillOpacity: 1 }).bindTooltip("landmark in the text: " + R.ref_name[i]).addTo(overlay);
-  }
+  L.circleMarker(truth, { radius: 8, color: css("--ink"), weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip("the listing's pin").addTo(overlay);
   if (M.points && P.lat && P.lat[i] != null) {
     const p = [P.lat[i], P.lon[i]]; box.push(p);
     L.polyline([truth, p], { color: colour(P.err[i]), weight: 3 }).addTo(overlay);
@@ -557,20 +558,13 @@ function select(i, fly) {
   }
   if (fly) map.fitBounds(box, { padding: [90, 90], maxZoom: 17 });
 
-  let comps = {}; try { comps = JSON.parse(R.components[i] || "{}"); } catch (e) {}
-  const facts = [];
-  if (R.style[i]) facts.push(`style <em>${esc(R.style[i])}</em>`);
-  if (R.relation[i]) facts.push(`relation <em>${esc(R.relation[i].toLowerCase().replace(/_/g, " "))}</em>`);
-  if (R.noise_ops[i]) facts.push(`noise <em>${esc(R.noise_ops[i].replace(/,/g, ", ").replace(/_/g, " "))}</em>`);
-  if (R.ref_name[i]) facts.push(`landmark <em>${esc(R.ref_name[i])}</em> is ${dist(R.ref_dist[i])} away${R.ref_in_gazetteer[i] === "landmark hidden" ? ", <em>hidden from the gazetteer</em>" : ""}`);
-  if (R.oracle[i] != null) facts.push(`best place named in the text is <em>${dist(R.oracle[i])}</em> from the building`);
-  if (P.level && P.level[i]) facts.push(`matched on <em>${esc(P.level[i].replace(/_/g, " "))}</em>`);
-  if (!M.points && M.kind === "paid") facts.push("this provider's terms do not allow its points on this map, so only the distance is shown");
+  const facts = [`Navigate's confidence <em>${esc(R.level[i])}</em>`];
+  if (R.pincode[i] === "no") facts.push("no pincode in the text");
+  if (!M.points && M.kind === "paid") facts.push("only the distance is kept for Google, so its point isn't shown");
   $("label").innerHTML = `<button class="close" aria-label="Close this address">Close</button>
     <div class="typed">${esc(R.text[i])}</div>
     <div class="miss"><b style="color:${colour(P.err[i])}">${dist(P.err[i])}</b><span>${P.err[i] == null ? "from " : "miss by "}${esc(M.name.replace(/_/g, " "))}</span></div>
-    <div class="facts">${facts.join("; ")}.</div>
-    ${Object.keys(comps).length ? `<div class="parts">${Object.entries(comps).map(([k, v]) => `<div><span>${esc(k.replace(/_/g, " "))}</span> ${esc(v)}</div>`).join("")}</div>` : ""}`;
+    <div class="facts">${facts.join("; ")}.</div>`;
   $("label").classList.add("on");
   $("label").querySelector(".close").addEventListener("click", () => { state.sel = null; overlay.clearLayers(); $("label").classList.remove("on"); });
   $("cases").querySelectorAll("button").forEach(b => b.setAttribute("aria-current", +b.dataset.i === i));
@@ -578,15 +572,15 @@ function select(i, fly) {
 
 // ---------------------------------------------------------------- leaderboard
 function drawBoard() {
-  const res = D.results, cols = [["n", "addresses", v => v.toLocaleString()], ["coverage", "answered", pct], ["acc@100", "within 100 m", pct], ["acc@500", "within 500 m", pct],
-    ["acc@1000", "within 1 km", pct], ["p50", "median miss", dist], ["p90", "90th percentile", dist], ["misroute", "wrong pincode area", pct]];
+  const res = D.results, cols = [["n", "addresses", v => v.toLocaleString()], ["coverage", "answered", pct], ["acc@100", "within 100 m", pc1], ["acc@500", "within 500 m", pc1],
+    ["acc@1000", "within 1 km", pc1], ["p50", "median miss", dist], ["p90", "90th percentile", dist], ["far", "over 10 km off", pc1]];
   let h = "";
-  const order = ["test_warm", "test_cold", "test_rel", "test_real"];
+  const order = D.meta.splits;
   D.meta.splits.slice().sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99).forEach(sp => {
     const rows = res.filter(r => r.split === sp && r.slice === "overall" && !(/oracle/.test(r.model) && !r.coverage));
     if (!rows.length) return;
     const real = rows.filter(r => !/oracle/.test(r.model));
-    const best = {}; cols.forEach(([k]) => { const v = real.filter(r => !/p50|p90/.test(k) || (r.coverage ?? 0) >= 0.5).map(r => r[k]).filter(x => x != null); best[k] = /acc/.test(k) ? Math.max(...v) : /p50|p90|misroute/.test(k) ? Math.min(...v) : null; });
+    const best = {}; cols.forEach(([k]) => { const v = real.filter(r => !/p50|p90/.test(k) || (r.coverage ?? 0) >= 0.5).map(r => r[k]).filter(x => x != null); best[k] = /acc/.test(k) ? Math.max(...v) : /p50|p90|far/.test(k) ? Math.min(...v) : null; });
     h += `<h2>${esc(splitName(sp))}</h2><table><tr><th>Geocoder</th>${cols.map(c => `<th>${c[1]}</th>`).join("")}</tr>` +
       rows.map(r => `<tr><td>${esc(r.model.replace(/_/g, " "))}</td>${cols.map(([k, , f]) => `<td class="${!/oracle/.test(r.model) && best[k] != null && r[k] === best[k] ? "best" : ""}">${r[k] == null ? "–" : f(r[k])}</td>`).join("")}</tr>`).join("") + "</table>";
   });
@@ -595,8 +589,8 @@ function drawBoard() {
     h += `<h2>${esc(state.model.replace(/_/g, " "))} by slice, ${esc(splitName(state.split).toLowerCase())}</h2><p>Each row is one kind of address. Slices with fewer than 30 addresses are left out.</p><table><tr><th>Slice</th><th>addresses</th><th>within 100 m</th><th>within 500 m</th><th>median miss</th></tr>` +
       sl.map(r => `<tr><td>${esc(r.slice.replace(/_/g, " "))}: ${esc(String(r.value).toLowerCase().replace(/_/g, " "))}</td><td>${r.n}</td><td>${pct(r["acc@100"])}</td><td>${pct(r["acc@500"])}</td><td>${r.p50 == null ? "–" : dist(r.p50)}</td></tr>`).join("") + "</table>";
   }
-  h += `<h2>How to read this</h2><p>Ola Maps, Nominatim and Photon were run on 2,550 of the test addresses (the "addresses" column shows how many), so compare them with model C on the Story tab, where everyone is scored on the same rows. Every test address has a known true building. A miss is the straight-line distance from a geocoder's answer to that building. An address with no answer counts as a miss in the "within" columns; the median and 90th percentile are over answered addresses only, so they are not marked best for a geocoder that answered fewer than half. "Oracle reference" is the distance from the building to the best place actually named in the text: it shows how much the text itself pins down. ${esc(D.meta.note || "")} Generated ${esc(D.meta.generated)}.</p>
-  <p>Map data and real address text: OpenStreetMap contributors (ODbL). Synthetic addresses are generated from that map; flat and house numbers in them are invented.</p>`;
+  h += `<h2>How to read this</h2><p>A miss is the straight-line distance from a geocoder's answer to the listing's own map pin, and pins can be off themselves. An address with no answer counts as a miss in the "within" columns; the median and 90th percentile cover answered addresses only. The "Search only" rows are parts of Navigate with no language model. The landmark-relation set is mostly text from our own generator, which Google never saw the style of, so it isn't a fair comparison with Google. Google ran on 25 Dec 2026 on raw text, first result, limited to India and biased to the Hyderabad box; the <a href="https://github.com/SiddharthaRaja/Navigate/tree/main/benchmark">benchmark folder</a> has everything needed to repeat it. Generated ${esc(D.meta.generated)}.</p>
+  <p>Business listings: Overture Maps. Map data: OpenStreetMap contributors (ODbL).</p>`;
   $("board").innerHTML = h;
 }
 </script>

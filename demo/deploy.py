@@ -14,5 +14,6 @@ repo = f"{user}/navigate"
 api = HfApi()
 api.create_repo(repo, repo_type="space", space_sdk="gradio", exist_ok=True)
 api.upload_folder(folder_path=os.path.dirname(os.path.abspath(__file__)), repo_id=repo, repo_type="space",
+                  delete_patterns=["assets/memory.parquet", "navigate_core/hints.py", "navigate_core/retrieval.py"],   # used by the previous model
                   ignore_patterns=["build/*", "__pycache__/*", "*/__pycache__/*", "deploy.py", ".gitignore"])
 print(f"uploaded. The Space builds in a few minutes: https://huggingface.co/spaces/{repo}")

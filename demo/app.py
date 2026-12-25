@@ -1,8 +1,8 @@
-"""Navigate demo: type a Hyderabad address, model C finds it on the map and says how sure it is.
+"""Navigate demo: type a Hyderabad address, the model finds it on the map and says how sure it is.
 
-Runs on a free CPU Space. Start-up: about a minute for the place lookup and memory, plus the model download.
+Runs on a free CPU Space. Start-up: about two minutes to index 978,416 addresses, plus the model download.
 Set NAVIGATE_STUB=1 to run the interface without the model (for checking the layout only: it then answers with the
-best-agreeing hint, and the confidence numbers do not apply).
+point most past addresses agree on, and the confidence numbers do not apply).
 """
 import html
 import json
@@ -13,7 +13,6 @@ import time
 
 import gradio as gr
 import numpy as np
-import pandas as pd
 
 import engine as E
 from navigate_core.geo import haversine_m
@@ -33,34 +32,36 @@ with open(f"{A}/leaflet.css") as f:
     LEAFLET_CSS = f.read()
 with open(f"{A}/examples.json") as f:
     EXAMPLES = json.load(f)
-CONF = E.load_confidence()
+CONF = E.Confidence()
 
 
 # ------------------------------------------------------------------ start-up
 class Stub:
-    """Interface testing only: answers with the hint that most other hints agree with."""
+    """Interface testing only: answers with the point most past addresses agree on."""
 
-    def answer(self, texts, contexts):
-        return ["(stub)"], [None]
+    def answer(self, h):
+        return "(stub)", h["vote"][:2] if h["vote"] else None, .5
 
 
 HINTS = E.Hints()
 STUB = os.environ.get("NAVIGATE_STUB") == "1"
-MODEL = Stub() if STUB else E.ModelC()
+MODEL = Stub() if STUB else E.Navigate()
+LOCK = threading.Lock()
 
 
 def self_check():
-    """Re-answer 12 validation addresses and compare with the answers saved by the Kaggle run (written to the log only)."""
+    """Re-answer 12 exam addresses and compare with the answers saved by the exam run on Kaggle (written to the log only)."""
     if STUB:
         return
     with open(f"{A}/selfcheck.json") as f:
         rows = json.load(f)
-    df = pd.DataFrame(rows)
-    _, _, ctx = HINTS.build(df)
-    _, pts = MODEL.answer(df["text"].tolist(), ctx)
-    d = [haversine_m(r["lat"], r["lon"], p[0], p[1]) if p else np.inf for r, p in zip(rows, pts)]
-    same = sum(x <= 50 for x in d)
-    print(f"self-check: {same}/{len(rows)} answers within 50 m of the saved Kaggle answers (distances m: {[round(x) for x in d]})", flush=True)
+    d, t0 = [], time.time()
+    for r, h in zip(rows, HINTS.build([r["text"] for r in rows])):
+        with LOCK:
+            _, p, _ = MODEL.answer(h)
+        d.append(haversine_m(r["lat"], r["lon"], p[0], p[1]) if p else np.inf)
+    print(f"self-check: {sum(x <= 50 for x in d)}/{len(rows)} answers within 50 m of the saved exam answers "
+          f"(distances m: {[round(x) if np.isfinite(x) else None for x in d]}), {(time.time() - t0) / len(rows):.1f} s each", flush=True)
 
 
 threading.Thread(target=self_check, daemon=True).start()
@@ -94,13 +95,13 @@ D.pts.forEach(function(p){{
 if(D.answer){{
   if(D.radius){{L.circle(D.answer,{{radius:D.radius,color:D.colour,weight:2,fillColor:D.colour,fillOpacity:.10}}).addTo(map);b.extend(L.latLng(D.answer).toBounds(2*D.radius));}}
   var ai=L.divIcon({{className:'',html:'<div class="ans" style="background:'+D.colour+'"></div>',iconSize:[22,22],iconAnchor:[11,11]}});
-  L.marker(D.answer,{{icon:ai,zIndexOffset:1000}}).addTo(map).bindTooltip("Model C's answer");
+  L.marker(D.answer,{{icon:ai,zIndexOffset:1000}}).addTo(map).bindTooltip("Navigate's answer");
   b.extend(D.answer);
   map.fitBounds(b.pad(0.15),{{maxZoom:16}});
 }} else {{
   map.setView(D.centre,11);
   var e=document.createElement('div');e.className='empty';
-  e.textContent=D.pts.length?'Model C did not give an answer for this text.':'Type an address and press "Find on map".';
+  e.textContent=D.pts.length?'Navigate did not give an answer for this text.':'Type an address and press "Find on map".';
   document.body.appendChild(e);
 }}
 </script></body></html>"""
@@ -113,13 +114,12 @@ def km(m):
     return f"{m / 1000:.1f} km" if m >= 1000 else f"{int(round(m, -1))} m"
 
 
-def card(msg_only=None, answer=None, level=None, n_agree=0, pts=(), took=None):
+def card(msg_only=None, answer=None, level=None, chance=0., pts=(), took=None):
     if msg_only:
         return f'<div class="nv-card"><p class="nv-muted">{msg_only}</p></div>'
-    lv = CONF["levels"][level]
+    lv = CONF.levels[level]
     lat, lon = answer
     osm = f"https://www.openstreetmap.org/?mlat={lat:.5f}&mlon={lon:.5f}#map=17/{lat:.5f}/{lon:.5f}"
-    agree = {0: "None of the hints are near the answer", 1: "Only 1 hint is near the answer"}.get(n_agree, f"{n_agree} hints are near the answer")
     def row(p, d):
         kind = {"place": "Place on the map", "pincode": "Pincode centre", "similar": "Similar known address"}[p["kind"]]
         return (f'<tr><td class="nv-n">{p["n"]}</td><td>{html.escape(p["label"])}<div class="nv-muted nv-small">{kind}</div></td>'
@@ -129,7 +129,7 @@ def card(msg_only=None, answer=None, level=None, n_agree=0, pts=(), took=None):
         d = haversine_m(lat, lon, p["lat"], p["lon"])
         if p["kind"] == "pincode":
             pin_line = (f"<p class='nv-small'><b>{p['n']}.</b> {html.escape(p['label'])}: {km(d)} from the answer "
-                        f"<span class='nv-muted'>(a rough guide, not counted as agreement)</span></p>")
+                        f"<span class='nv-muted'>(a rough guide)</span></p>")
         else:
             (near if d <= E.AGREE_M else far).append(row(p, d))
     head = "<tr><th></th><th>{}</th><th class='nv-r'>From answer</th></tr>"
@@ -145,13 +145,13 @@ def card(msg_only=None, answer=None, level=None, n_agree=0, pts=(), took=None):
     if not pts:
         table = "<p class='nv-muted'>It found nothing it recognised in the text, so this is mostly a guess.</p>"
     return f"""<div class="nv-card">
-<div class="nv-label">Model C's answer</div>
+<div class="nv-label">Navigate's answer</div>
 <div class="nv-coords">{lat:.5f}, {lon:.5f}</div>
 <a class="nv-link" href="{osm}" target="_blank" rel="noopener">Open in OpenStreetMap ↗</a>
 <div class="nv-conf" style="border-color:{COLOURS[level]}">
   <span class="nv-pill" style="background:{COLOURS[level]}">{LEVEL_WORD[level]}</span>
-  <p>{agree}. On real addresses with this much agreement, model C was within 500 m <b>{lv['within_500']:.0%}</b> of the time,
-  and the true place was inside the shaded circle ({km(lv['radius80_m'])}) 8 times out of 10.</p>
+  <p>Navigate's own estimate: a <b>{chance:.0%}</b> chance of being within 500 m. In the exam on 4,498 real listings, answers at this level
+  were within 500 m <b>{lv['within_500']:.0%}</b> of the time, and the true place was inside the shaded circle ({km(lv['radius80_m'])}) 8 times out of 10.</p>
   {"<p><b>Treat this as a rough area, not a location.</b></p>" if level == "low" else ""}
 </div>
 {table}
@@ -170,24 +170,19 @@ def find(text):
     if len(text) > MAX_CHARS:
         text, note = text[:MAX_CHARS], f" (only the first {MAX_CHARS} characters were used)"
     t0 = time.time()
-    df = pd.DataFrame({"text": [text]})
-    places, sims, ctx = HINTS.build(df)
-    pin = HINTS.pin_centre(text)
-    pts = E.hint_points(places[0], sims[0], pin)
+    h = HINTS.build([text])[0]
+    pts = E.hint_points(h)
     for i, p in enumerate(pts, 1):
         p["n"] = i
-    raw, ans = MODEL.answer([text], ctx)
-    a = ans[0]
-    if STUB and pts:                                        # interface test: the hint most others agree with
-        best = max(pts, key=lambda p: E.agreement(p["lat"], p["lon"], pts))
-        a = (best["lat"], best["lon"])
+    with LOCK:
+        raw, a, sure = MODEL.answer(h)
     if a is None:
-        return map_html(pts=pts), card("Model C did not recognise this as a Hyderabad address. Try adding a colony, a landmark or a pincode."
+        return map_html(pts=pts), card("Navigate did not recognise this as a Hyderabad address. Try adding a colony, a landmark or a pincode."
                                        + note)
-    n = E.agreement(a[0], a[1], pts)
-    level = E.level_of(n)
-    lv = CONF["levels"][level]
-    out_card = card(answer=a, level=level, n_agree=n, pts=pts, took=time.time() - t0)
+    chance = CONF.chance(h, a[0], a[1], sure)
+    level = E.level_of(chance)
+    lv = CONF.levels[level]
+    out_card = card(answer=a, level=level, chance=chance, pts=pts, took=time.time() - t0)
     if note:
         out_card = out_card.replace("Took ", f"Address shortened{note}. Took ")
     return map_html(answer=list(a), level=level, radius=lv["radius80_m"], pts=pts), out_card
@@ -226,14 +221,17 @@ CSS = """
 
 HOW = f"""
 **How it works.** Three steps, all on this server:
-1. **Look up** places named in your text (landmarks, colonies, streets) in a public map of Hyderabad, forgiving typos and short forms like *ngr* or *opp*.
-2. **Recall** the 3 most similar addresses from a memory of about 790,000 known addresses, and the centre of the pincode if you wrote one.
-3. **Answer**: a small AI model (Qwen2.5-0.5B, fine-tuned) reads your text and those hints and writes coordinates.
+1. **Look up** places named in your text (landmarks, colonies, streets) among 88,547 on a public map of Hyderabad, forgiving typos and short forms like *ngr* or *opp*.
+2. **Recall** ten similar addresses out of 978,416 known ones, and the centre of the pincode if you wrote one. A small ranking model picks which ten.
+3. **Answer**: a small language model (Qwen2.5, 0.5 billion parameters, fine-tuned on 1.17 million examples) reads your text and those hints and writes coordinates.
 
-**Confidence** comes from how many hints sit close to the answer. It was measured on 600 real addresses the model never trained on.
+**Confidence** is a separate small model that checks how well the hints support the answer. It was fixed before the exam.
 
-**Limits.** Hyderabad only, English or Roman-script text. It finds the area, not the door: on real addresses it's within 500 m about 60% of the time, and within 100 m about 22%.
-The examples come from Navigate's validation set, which the model never trained on. [How it was built and tested]({REPO})
+**How good is it.** In an exam on 4,498 real business listings it never trained on, half the answers were within 358 m: 57% within 500 m and 73% within 1 km.
+It finds the area, not the door: 22% were within 100 m.
+
+**Limits.** Hyderabad only, English or Roman-script text. The exam used business listings; home addresses as customers type them are untested at scale.
+The examples come from Navigate's validation set, which the model never trained on. [How it was built and tested]({SITE})
 """
 
 with gr.Blocks(title="Navigate: find a Hyderabad address", analytics_enabled=False) as demo:
@@ -250,7 +248,8 @@ with gr.Blocks(title="Navigate: find a Hyderabad address", analytics_enabled=Fal
     result = gr.HTML(card("Your result will appear here."))
     with gr.Accordion("How it works, and its limits", open=False):
         gr.Markdown(HOW)
-    gr.HTML('<div id="nv-foot">Map © OpenStreetMap contributors. Places and addresses from OpenStreetMap and Overture Maps. '
+    gr.HTML('<div id="nv-foot">Map © OpenStreetMap contributors. Places and addresses from OpenStreetMap, Overture Maps, '
+            'GHMC and Telangana government data (OpenCity), TGSRTC and Hyderabad Urban Lab. '
             'Addresses you type are not stored.</div>')
     go.click(find, inputs=box, outputs=[mapbox, result], concurrency_limit=1)
     box.submit(find, inputs=box, outputs=[mapbox, result], concurrency_limit=1)

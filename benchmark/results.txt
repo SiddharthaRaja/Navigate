@@ -1,0 +1,80 @@
+
+Real business listings (the headline): 4,498 addresses
+                                      100 m  500 m    (95% range)   1 km   median  over 10 km
+  Navigate                             21.6   57.4 (54.8 to 59.8)   72.8    358 m        3.7%
+  Navigate, 8 Dec version              19.8   55.9 (53.3 to 58.4)   71.7    393 m        3.6%
+  Search only: vote of past addresses   19.0   56.1 (53.5 to 58.4)   71.3    393 m        4.1%
+  Search only: best past address       18.6   54.0 (51.5 to 56.3)   69.9    432 m        4.2%
+  Search only: first map place          9.4   25.2 (23.5 to 26.9)   39.8   1472 m        9.4%
+  Pincode centre                        0.5   10.7  (8.5 to 13.0)   33.3   1387 m        8.5%
+  Google Geocoding API                 27.4   54.5 (52.2 to 56.7)   67.8    405 m        7.1%
+  Navigate minus Navigate, 8 Dec version: +1.8 (+0.9 to +2.7), +1.4 (+0.5 to +2.4), +1.1 (+0.3 to +2.0)
+  Navigate minus Search only: vote of past addresses: +2.6 (+1.5 to +3.7), +1.3 (+0.4 to +2.3), +1.5 (+0.7 to +2.3)
+  Navigate minus Search only: best past address: +3.0 (+2.0 to +4.0), +3.4 (+2.5 to +4.3), +2.9 (+2.1 to +3.7)
+  Navigate minus Search only: first map place: +12.1 (+10.5 to +13.7), +32.2 (+29.7 to +34.6), +33.1 (+30.4 to +35.6)
+  Navigate minus Pincode centre: +21.1 (+19.3 to +22.8), +46.7 (+43.8 to +49.5), +39.5 (+35.0 to +44.1)
+  Navigate minus Google Geocoding API: -5.8 (-7.3 to -4.2), +2.9 (+0.9 to +4.9), +5.0 (+3.5 to +6.6)
+
+of these, lesser-known places: 2,999 addresses
+                                      100 m  500 m    (95% range)   1 km   median  over 10 km
+  Navigate                             24.0   60.1 (56.9 to 62.9)   75.4    311 m        3.1%
+  Navigate, 8 Dec version              22.6   59.0 (55.9 to 61.9)   74.2    344 m        2.7%
+  Search only: vote of past addresses   21.4   58.0 (55.0 to 60.9)   73.7    357 m        3.5%
+  Search only: best past address       21.3   56.3 (53.5 to 59.0)   72.7    386 m        3.6%
+  Search only: first map place         11.3   28.0 (26.1 to 29.9)   43.0   1306 m        8.1%
+  Pincode centre                        0.5   10.7  (8.4 to 13.1)   33.3   1368 m        8.6%
+  Google Geocoding API                 30.2   57.6 (55.0 to 60.1)   69.7    337 m        6.4%
+  Navigate minus Navigate, 8 Dec version: +1.5 (+0.4 to +2.6), +1.1 (+0.0 to +2.1), +1.2 (+0.3 to +2.2)
+  Navigate minus Search only: vote of past addresses: +2.6 (+1.2 to +4.0), +2.0 (+0.8 to +3.3), +1.7 (+0.5 to +2.8)
+  Navigate minus Search only: best past address: +2.8 (+1.6 to +4.0), +3.8 (+2.6 to +5.1), +2.7 (+1.6 to +3.9)
+  Navigate minus Search only: first map place: +12.7 (+10.7 to +14.7), +32.0 (+28.9 to +34.7), +32.3 (+29.4 to +35.1)
+  Navigate minus Pincode centre: +23.5 (+21.2 to +25.6), +49.3 (+46.1 to +52.5), +42.1 (+36.9 to +47.2)
+  Navigate minus Google Geocoding API: -6.2 (-8.2 to -4.0), +2.5 (-0.2 to +5.2), +5.7 (+3.7 to +7.5)
+
+of these, random: 1,499 addresses
+                                      100 m  500 m    (95% range)   1 km   median  over 10 km
+  Navigate                             16.6   52.0 (48.9 to 55.1)   67.7    461 m        4.9%
+  Navigate, 8 Dec version              14.2   49.8 (46.7 to 52.8)   66.7    502 m        5.3%
+  Search only: vote of past addresses   14.1   52.2 (49.1 to 55.0)   66.4    461 m        5.4%
+  Search only: best past address       13.3   49.4 (46.6 to 52.0)   64.4    506 m        5.5%
+  Search only: first map place          5.7   19.5 (17.3 to 21.7)   33.2   1887 m       12.0%
+  Pincode centre                        0.3   10.7  (8.2 to 13.5)   33.4   1420 m        8.4%
+  Google Geocoding API                 21.7   48.3 (45.3 to 51.1)   64.0    560 m        8.3%
+  Navigate minus Navigate, 8 Dec version: +2.4 (+1.0 to +3.8), +2.2 (+0.4 to +4.0), +1.0 (-0.5 to +2.6)
+  Navigate minus Search only: vote of past addresses: +2.5 (+1.0 to +4.1), -0.1 (-2.1 to +2.0), +1.3 (-0.2 to +2.9)
+  Navigate minus Search only: best past address: +3.3 (+1.9 to +4.8), +2.7 (+0.8 to +4.6), +3.3 (+2.0 to +4.8)
+  Navigate minus Search only: first map place: +10.9 (+9.2 to +12.6), +32.6 (+29.5 to +35.6), +34.5 (+30.9 to +38.0)
+  Navigate minus Pincode centre: +16.3 (+14.1 to +18.2), +41.3 (+38.1 to +44.3), +34.4 (+29.6 to +38.5)
+  Navigate minus Google Geocoding API: -5.1 (-7.8 to -2.3), +3.7 (+0.7 to +6.8), +3.7 (+1.1 to +6.5)
+
+Real listings from the older test: 299 addresses
+                                      100 m  500 m    (95% range)   1 km   median  over 10 km
+  Navigate                             29.1   67.9 (58.1 to 75.7)   80.3    225 m        2.7%
+  Navigate, 8 Dec version              29.8   68.9 (59.0 to 76.5)   82.6    234 m        3.0%
+  Search only: vote of past addresses   27.1   66.6 (57.3 to 74.3)   79.6    226 m        3.3%
+  Search only: best past address       25.1   63.9 (54.5 to 71.7)   78.3    293 m        3.7%
+  Search only: first map place         22.4   37.5 (24.0 to 50.5)   48.2   1074 m       13.4%
+  Pincode centre                        0.7   13.0  (7.8 to 19.1)   31.1   1384 m       19.4%
+  Google Geocoding API                 28.4   57.2 (46.0 to 68.1)   68.2    327 m        6.4%
+  Navigate minus Navigate, 8 Dec version: -0.7 (-3.9 to +3.0), -1.0 (-4.1 to +2.3), -2.3 (-5.6 to +0.4)
+  Navigate minus Search only: vote of past addresses: +2.0 (-2.3 to +6.0), +1.3 (-2.1 to +4.9), +0.7 (-2.3 to +3.5)
+  Navigate minus Search only: best past address: +4.0 (+0.4 to +7.2), +4.0 (+0.9 to +7.6), +2.0 (-1.2 to +5.2)
+  Navigate minus Search only: first map place: +6.7 (+2.2 to +11.9), +30.4 (+20.7 to +41.2), +32.1 (+21.0 to +44.6)
+  Navigate minus Pincode centre: +28.4 (+15.7 to +40.9), +54.8 (+42.7 to +66.0), +49.2 (+34.7 to +61.3)
+  Navigate minus Google Geocoding API: +0.7 (-12.4 to +14.8), +10.7 (-4.0 to +25.7), +12.0 (-1.8 to +26.6)
+
+Landmark relations (mostly generated text: not a fair test of Google): 999 addresses
+                                      100 m  500 m    (95% range)   1 km   median  over 10 km
+  Navigate                             85.1   99.3 (98.8 to 99.8)   99.6     37 m        0.2%
+  Navigate, 8 Dec version              79.7   99.0 (98.5 to 99.5)   99.3     37 m        0.2%
+  Search only: vote of past addresses   67.4   98.1 (97.3 to 98.9)   98.6     67 m        0.7%
+  Search only: best past address       66.1   97.3 (96.3 to 98.2)   98.4     67 m        0.8%
+  Search only: first map place         60.7   84.8 (82.8 to 86.8)   88.0     45 m        4.0%
+  Pincode centre                        0.4    4.0   (2.6 to 6.0)   20.1   1935 m       26.5%
+  Google Geocoding API                 23.2   53.9 (50.5 to 57.1)   69.3    418 m        9.3%
+  Navigate minus Navigate, 8 Dec version: +5.4 (+3.4 to +7.7), +0.3 (+0.0 to +0.7), +0.3 (+0.0 to +0.7)
+  Navigate minus Search only: vote of past addresses: +17.7 (+14.4 to +20.9), +1.2 (+0.5 to +2.0), +1.0 (+0.4 to +1.8)
+  Navigate minus Search only: best past address: +19.0 (+15.7 to +22.2), +2.0 (+1.1 to +3.1), +1.2 (+0.6 to +2.0)
+  Navigate minus Search only: first map place: +24.4 (+21.4 to +27.8), +14.5 (+12.5 to +16.5), +11.6 (+9.8 to +13.6)
+  Navigate minus Pincode centre: +84.7 (+81.4 to +87.4), +95.3 (+93.4 to +96.8), +79.5 (+74.0 to +84.0)
+  Navigate minus Google Geocoding API: +61.9 (+58.4 to +64.8), +45.4 (+42.3 to +48.8), +30.3 (+26.8 to +34.6)
