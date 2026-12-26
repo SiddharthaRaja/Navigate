@@ -176,6 +176,14 @@ def find(text):
         p["n"] = i
     with LOCK:
         raw, a, sure = MODEL.answer(h)
+    if a is None and (f := E.search_answer(h)):
+        lat, lon, name = f
+        osm = f"https://www.openstreetmap.org/?mlat={lat:.5f}&mlon={lon:.5f}#map=17/{lat:.5f}/{lon:.5f}"
+        return map_html(answer=[lat, lon], pts=pts), (
+            f'<div class="nv-card"><div class="nv-label">Best match from the map</div><div class="nv-coords">{lat:.5f}, {lon:.5f}</div>'
+            f'<a class="nv-link" href="{osm}" target="_blank" rel="noopener">Open in OpenStreetMap ↗</a>'
+            f'<p><b>{html.escape(name)}</b>, found by name. The model learned full addresses and gave no answer for this short text, so this comes from '
+            f'search alone and has no confidence score. If there are several places with this name, add a road, colony or pincode.</p></div>')
     if a is None:
         return map_html(pts=pts), card("Navigate did not recognise this as a Hyderabad address. Try adding a colony, a landmark or a pincode."
                                        + note)

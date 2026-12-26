@@ -17,7 +17,7 @@ from navigate_core.baselines import find_pin
 from navigate_core.geo import haversine_m
 from navigate_core.llm import build_prompt, decode_target
 from navigate_core.lookup3 import LookupV3
-from navigate_core.search8 import AddressDB, Trees
+from navigate_core.search8 import AddressDB, Trees, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
@@ -71,6 +71,22 @@ def hint_points(h):
     if h["pin"]:
         pts.append(dict(kind="pincode", label=f"Pincode {h['pin'][0]} centre", lat=h["pin"][1], lon=h["pin"][2]))
     return pts + [dict(kind="similar", label=t, lat=la, lon=lo) for t, s, la, lo, _ in h["past"]]
+
+
+def search_answer(h):
+    """For bare place names ("ikea") the model may decline, because it learned full addresses. Then use search, but only if every
+    word typed is in the name of a place it found, and at least two other hints sit near that place. Returns (lat, lon, name) or None."""
+    w = set(words(h["text"]))
+    if not w or not any(len(x) > 2 for x in w):
+        return None
+    pts = [(p[2], p[3]) for p in h["places"] + h["past"]]
+    best = None
+    for n, _, la, lo in h["places"]:
+        if w <= set(words(n)):
+            near = sum(np.hypot((a - la) * 111195, (b - lo) * 106100) <= AGREE_M for a, b in pts)
+            if near >= 3 and (best is None or near > best[0]):
+                best = (near, la, lo, n)
+    return best[1:] if best else None
 
 
 class Confidence:
